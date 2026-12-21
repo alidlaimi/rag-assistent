@@ -22,11 +22,29 @@ GitHub-Repository wird technisch begutachtet. Fortschritt: Tabelle in README.md.
 - Die Datei `.env` nie lesen, nie ausgeben, nie committen.
 - API-Schlüssel und Passwörter nie in Code, Tests, Logs oder Ausgaben.
 - Keine Personendaten an das Sprachmodell senden.
+  Gilt auch für das lokale Modell; der Personendaten-Filter bleibt aktiv.
+- Kubernetes-Secrets legt Ali von Hand an. Im Repository nur Vorlagen mit Platzhaltern.
+- `kubectl` und `argocd` nur gegen den lokalen Testcluster (Kontext `k3d-rag`).
+- Testdokumente mit eingeschränktem Zugriff sind erfunden und im Titel als
+  «fiktives Testdokument» gekennzeichnet. Keine echten internen Dokumente, keine fremden Logos.
 
 ## Stack
 Python 3.11+, pypdf, sentence-transformers (intfloat/multilingual-e5-small),
-PostgreSQL + pgvector (Docker), Anthropic-API (Claude, Modell in `.env`: CLAUDE_MODEL),
-FastAPI, Streamlit, pytest, Docker / docker-compose, GitHub Actions.
+PostgreSQL + pgvector (Docker), FastAPI, Streamlit, pytest, Docker / docker-compose,
+GitHub Actions.
+
+Sprachmodell, umschaltbar über `LLM_ANBIETER` (ab M1, Wechsel nur in `llm.py`):
+- `claude` – Anthropic-API, Modell in `.env`: CLAUDE_MODEL
+- `lokal` – Ollama mit Open-Weight-Modell `qwen3:8b` (Denkmodus aus), GPU: RTX 4070 Laptop, 8 GB
+- `stub` – festes Testmodell ohne Kosten (bisher `LLM_MODUS=stub`, bleibt nutzbar)
+
+On-Premises-Ausbau (Branch `onprem`):
+- Berechtigungen: Gruppen pro Abschnitt, Filter in der SQL-Abfrage vor dem Ranking
+- Oberfläche: React mit TypeScript und Vite (`web/`); Streamlit bleibt fürs Monitoring
+- Kubernetes lokal mit k3d (k3s setzt NetworkPolicies durch), Manifeste mit Kustomize (`deploy/`)
+- GitOps mit Argo CD, Default-Deny-Egress
+- MCP-Server mit einem Werkzeug (`dokumente_durchsuchen`), gleiche Suche und Berechtigungen
+- Architektur-Entscheide: `docs/adr/`
 
 ## Umgebung
 - Windows, PowerShell, VS Code.
@@ -38,6 +56,15 @@ FastAPI, Streamlit, pytest, Docker / docker-compose, GitHub Actions.
 - Tests: `pytest` – müssen vor jedem Commit grün sein.
 - E2E-Tests (Browser, Testmodus ohne Kosten, Datenbank muss laufen): `pytest -m e2e`;
   gegen das echte Modell: `$env:E2E_ECHTES_MODELL=1; pytest -m e2e` (kostet wenige Rappen).
+
+- On-Premises (ab dem genannten Meilenstein):
+  - Lokales Modell einmalig laden (M1): `docker compose exec ollama ollama pull qwen3:8b`
+  - Mit lokalem Modell starten (M1): `$env:LLM_ANBIETER="lokal"`
+  - Berechtigungstests (M2): `pytest tests/test_berechtigungen.py`
+  - Oberfläche (M3): `cd web; npm install; npm run dev`
+  - Cluster (M4): `k3d cluster create rag` (genaue Optionen folgen in M4)
+  - Abschottung prüfen (M4): `.\scripts\pruefe_abschottung.ps1`
+  - Für Messungen mit dem lokalen Modell: Laptop am Netz, Energiemodus «Beste Leistung».
 
 ## Projektstruktur
 - `src/rag_assistent/` – Anwendungscode (Konfiguration nur über `config.py`)

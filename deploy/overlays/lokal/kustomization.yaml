@@ -19,4 +19,4 @@ images:
     newTag: "0.4.0"
   - name: rag-web
     newName: rag-registry:5111/rag-web
-    newTag: "0.4.0"
+    newTag: "0.4.1"

@@ -114,6 +114,17 @@ jobs:
           key: hf-multilingual-e5-small-v1
       - name: Browser für Playwright
         run: python -m playwright install --with-deps chromium
+      # React-Oberfläche (web/) für den Vergleichstest; Versionen fest aus package-lock.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: React-Oberfläche installieren und prüfen (TypeScript, Build)
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
       - name: E2E-Tests
         run: >-
           pytest -m e2e -v

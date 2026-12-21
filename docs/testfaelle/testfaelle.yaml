@@ -20,6 +20,8 @@ suites:
     name: Betrieb und Fehlerfälle
   - id: 4
     name: Manuelle Tests
+  - id: 5
+    name: Berechtigungen (React-Oberfläche)
 
 testfaelle:
   - id: TC-00
@@ -279,3 +281,43 @@ testfaelle:
         erwartet: Kennzahlen zeigen nur die Anfragen von heute
       - aktion: Zeitraum «30 Tage» wählen
         erwartet: Kennzahlen und Diagramme umfassen alle Anfragen der letzten 30 Tage
+
+  - id: TC-12
+    titel: Vergleich – gleiche Frage zwei Personen zwei Antworten
+    suite: 5
+    beschreibung: Kernaussage im Browser. Die Studentin sieht das interne Dokument nicht und bekommt «keine Angaben». Der Mitarbeiter bekommt die Antwort mit Quelle.
+    vorbedingungen: Testbestand mit erfundenen internen Dokumenten eingelesen. React-Oberfläche installiert (cd web; npm install).
+    priority: high
+    severity: critical
+    type: security
+    behavior: positive
+    layer: e2e
+    automation: automated
+    pytest: tests/e2e/test_vergleich.py::test_vergleich_zeigt_zwei_verschiedene_antworten
+    tags: [berechtigungen, react, vergleich]
+    schritte:
+      - aktion: React-Oberfläche öffnen und Ansicht «Vergleich» wählen
+        erwartet: Eingabefeld «Frage» und Knopf «Beide fragen» sind sichtbar
+      - aktion: Frage «Wie hoch ist das jährliche Budget für KI-Projekte?» mit «Beide fragen» senden
+        erwartet: Beide Spalten zeigen eine Antwort
+      - aktion: Spalte Mitarbeiter prüfen
+        erwartet: Betrag CHF 480'000 und Quelle «Fiktives Testdokument» sind sichtbar
+      - aktion: Spalte Studentin prüfen
+        erwartet: «keine Angaben» ohne Betrag und ohne Hinweis auf das interne Dokument
+
+  - id: TC-13
+    titel: Unbekannter Testbenutzer bekommt keine Antwort
+    suite: 5
+    beschreibung: Der Token-Vermittler der Oberfläche gibt nur bekannten Testbenutzern ein Token. Sonst antwortet die API mit 401.
+    vorbedingungen: React-Oberfläche läuft.
+    priority: high
+    severity: critical
+    type: security
+    behavior: negative
+    layer: e2e
+    automation: automated
+    pytest: tests/e2e/test_vergleich.py::test_ohne_gueltigen_benutzer_keine_antwort
+    tags: [berechtigungen, anmeldung, react]
+    schritte:
+      - aktion: Anfrage an /api/ask mit unbekanntem Testbenutzer senden
+        erwartet: Status 401 und kein Inhalt aus internen Dokumenten

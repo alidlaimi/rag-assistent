@@ -210,6 +210,45 @@ def base_url(api_url, log_ordner) -> str:
 
 
 @pytest.fixture(scope="session")
+def web_url(api_url, log_ordner) -> str:
+    """React-Oberfläche (web/) über den Vite-Entwicklungsserver, verbunden mit der Test-API.
+
+    Der Vite-Server ist zugleich der Token-Vermittler (Backend-for-Frontend): Er bekommt
+    die Test-Tokens über die Umgebung, der Browser sieht sie nie.
+    """
+    web = PROJEKT / "web"
+    npm = shutil.which("npm")
+    if npm is None or not (web / "node_modules").exists():
+        pytest.fail("React-Oberfläche nicht installiert: einmalig `cd web; npm install` ausführen.")
+    port = freier_port()
+    url = f"http://127.0.0.1:{port}"
+    log = log_ordner / "web.log"
+    prozess = subprocess.Popen(
+        [npm, "run", "dev", "--", "--host", "127.0.0.1", "--port", str(port), "--strictPort"],
+        cwd=web,
+        env=server_umgebung() | {"API_URL": api_url},
+        stdout=log.open("w", encoding="utf-8"),
+        stderr=subprocess.STDOUT,
+    )
+    ende = time.monotonic() + START_TIMEOUT_S
+    while time.monotonic() < ende:
+        if prozess.poll() is not None:
+            raise RuntimeError(f"Vite beendet sich beim Start:\n{log.read_text()}")
+        try:
+            if requests.get(url, timeout=2).ok:
+                break
+        except requests.ConnectionError:
+            pass
+        time.sleep(0.5)
+    else:
+        prozess.terminate()
+        raise RuntimeError(f"Vite nicht bereit nach {START_TIMEOUT_S} s:\n{log.read_text()}")
+    yield url
+    prozess.terminate()
+    prozess.wait(timeout=10)
+
+
+@pytest.fixture(scope="session")
 def chat_ohne_backend(log_ordner) -> str:
     """Zweite Chat-Instanz, deren API-Adresse ins Leere zeigt (Port ohne Server)."""
     tote_api = f"http://127.0.0.1:{freier_port()}"

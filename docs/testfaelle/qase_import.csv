@@ -3,6 +3,7 @@ id,title,description,preconditions,postconditions,tags,priority,severity,type,be
 ,,,,,,,,,,,,,,,,,,,,2,,Leitplanken (Datenschutz und Sicherheit),1,,
 ,,,,,,,,,,,,,,,,,,,,3,,Betrieb und Fehlerfälle,1,,
 ,,,,,,,,,,,,,,,,,,,,4,,Manuelle Tests,1,,
+,,,,,,,,,,,,,,,,,,,,5,,Berechtigungen (React-Oberfläche),1,,
 ,TC-00 Chat-Oberfläche lädt (Smoke-Test),"Startet die App und erscheinen die wichtigsten Bedienelemente ohne Fehler?
 
 Automatisiert: tests/e2e/test_smoke.py::test_chat_laedt",API und Chat laufen (im Testmodus oder mit echtem Modell).,,"TC-00,smoke,chat",high,blocker,smoke,positive,automated,actual,no,e2e,classic,"1. Chat-Oberfläche im Browser öffnen
@@ -75,3 +76,15 @@ Automatisiert: tests/e2e/test_chat.py::test_tc07_backend_nicht_erreichbar",Chat 
 ,TC-11 Monitoring – Zeitraum wechseln,Der Zeitraumfilter im Monitoring ändert Kennzahlen und Diagramme.,Anfragen an mindestens zwei verschiedenen Tagen.,,"TC-11,monitoring,bedienung,manuell",low,minor,usability,positive,is-not-automated,actual,no,e2e,classic,"1. Seite Monitoring öffnen und Zeitraum «Heute» wählen
 2. Zeitraum «30 Tage» wählen","1. Kennzahlen zeigen nur die Anfragen von heute
 2. Kennzahlen und Diagramme umfassen alle Anfragen der letzten 30 Tage",,,,4,,Manuelle Tests,,,
+,TC-12 Vergleich – gleiche Frage zwei Personen zwei Antworten,"Kernaussage im Browser. Die Studentin sieht das interne Dokument nicht und bekommt «keine Angaben». Der Mitarbeiter bekommt die Antwort mit Quelle.
+
+Automatisiert: tests/e2e/test_vergleich.py::test_vergleich_zeigt_zwei_verschiedene_antworten",Testbestand mit erfundenen internen Dokumenten eingelesen. React-Oberfläche installiert (cd web; npm install).,,"TC-12,berechtigungen,react,vergleich",high,critical,security,positive,automated,actual,no,e2e,classic,"1. React-Oberfläche öffnen und Ansicht «Vergleich» wählen
+2. Frage «Wie hoch ist das jährliche Budget für KI-Projekte?» mit «Beide fragen» senden
+3. Spalte Mitarbeiter prüfen
+4. Spalte Studentin prüfen","1. Eingabefeld «Frage» und Knopf «Beide fragen» sind sichtbar
+2. Beide Spalten zeigen eine Antwort
+3. Betrag CHF 480'000 und Quelle «Fiktives Testdokument» sind sichtbar
+4. «keine Angaben» ohne Betrag und ohne Hinweis auf das interne Dokument",,,,5,,Berechtigungen (React-Oberfläche),,,
+,TC-13 Unbekannter Testbenutzer bekommt keine Antwort,"Der Token-Vermittler der Oberfläche gibt nur bekannten Testbenutzern ein Token. Sonst antwortet die API mit 401.
+
+Automatisiert: tests/e2e/test_vergleich.py::test_ohne_gueltigen_benutzer_keine_antwort",React-Oberfläche läuft.,,"TC-13,berechtigungen,anmeldung,react",high,critical,security,negative,automated,actual,no,e2e,classic,1. Anfrage an /api/ask mit unbekanntem Testbenutzer senden,1. Status 401 und kein Inhalt aus internen Dokumenten,,,,5,,Berechtigungen (React-Oberfläche),,,

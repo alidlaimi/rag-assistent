@@ -1,0 +1,76 @@
+# REST-API (FastAPI) mit Suche, Berechtigungen und Agent. Image-Tag und Modell: Overlay.
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  labels: { app: api }
+spec:
+  selector: { app: api }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  labels: { app: api }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: api }
+  template:
+    metadata:
+      labels: { app: api }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000       # Benutzer "app" im Image
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: api
+          image: rag-api
+          envFrom:
+            - configMapRef: { name: rag-einstellungen }   # LLM_ANBIETER, OLLAMA_URL, ...
+          env:
+            - { name: POSTGRES_HOST, value: postgres }
+            - { name: POSTGRES_PORT, value: "5432" }
+            - { name: POSTGRES_USER, value: rag }
+            - { name: POSTGRES_DB, value: rag }
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: rag-geheimnisse, key: POSTGRES_PASSWORD }
+            - name: PROTOKOLL_SALT
+              valueFrom:
+                secretKeyRef: { name: rag-geheimnisse, key: PROTOKOLL_SALT }
+            # Embedding-Modell liegt im Image; nie bei Hugging Face nachfragen
+            - { name: HF_HUB_OFFLINE, value: "1" }
+            - { name: TRANSFORMERS_OFFLINE, value: "1" }
+            # PyTorch sieht sonst alle Kerne des Rechners (z.B. 22) und startet so viele
+            # Threads – bei einer CPU-Grenze von 2 Kernen bremsen sie sich gegenseitig aus.
+            - { name: OMP_NUM_THREADS, value: "2" }
+            - { name: MKL_NUM_THREADS, value: "2" }
+          ports:
+            - containerPort: 8000
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 250m, memory: 768Mi }
+            limits: { cpu: "2", memory: 2Gi }
+          # Beim Start lädt die API das Embedding-Modell – das dauert einige Sekunden
+          startupProbe:
+            httpGet: { path: /health, port: 8000 }
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet: { path: /health, port: 8000 }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 8000 }
+            periodSeconds: 20
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: tmp, emptyDir: {} }

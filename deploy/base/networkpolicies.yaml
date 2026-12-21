@@ -1,0 +1,106 @@
+# Abschottung: Standard ist "nichts geht", danach wird jede nötige Verbindung einzeln erlaubt.
+# Geprüft im laufenden Cluster mit scripts/pruefe_abschottung.ps1.
+
+# 1. Alles sperren – rein und raus, für jeden Pod im Namespace
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+# 2. Namensauflösung im Cluster (z.B. "postgres" -> IP), nur beim Cluster-DNS
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dns-im-cluster
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+---
+# 3. Web: von aussen erreichbar (Oberfläche), darf nur zur API
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: web
+spec:
+  podSelector:
+    matchLabels: { app: web }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        - { protocol: TCP, port: 8080 }
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: { app: api }
+      ports:
+        - { protocol: TCP, port: 8000 }
+---
+# 4. API: nur vom Web erreichbar, darf nur zur Datenbank (Sprachmodell: siehe Overlay)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api
+spec:
+  podSelector:
+    matchLabels: { app: api }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app: web }
+      ports:
+        - { protocol: TCP, port: 8000 }
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: { app: postgres }
+      ports:
+        - { protocol: TCP, port: 5432 }
+---
+# 5. Datenbank: nur von API und Einlese-Job erreichbar, darf selbst nirgends hin
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres
+spec:
+  podSelector:
+    matchLabels: { app: postgres }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: { app: api }
+        - podSelector:
+            matchLabels: { app: einlesen }
+      ports:
+        - { protocol: TCP, port: 5432 }
+---
+# 6. Einlese-Job: darf nur zur Datenbank
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: einlesen
+spec:
+  podSelector:
+    matchLabels: { app: einlesen }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: { app: postgres }
+      ports:
+        - { protocol: TCP, port: 5432 }

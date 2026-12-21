@@ -1,0 +1,27 @@
+# Die öffentlichen PDFs (data/raw) – im k3d-Node unter /rag-daten/raw eingebunden
+# (scripts/cluster_anlegen.ps1). Nur lesend. Über PersistentVolume + Claim statt direktem
+# hostPath im Pod: Pod Security "restricted" verbietet hostPath in Pods.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: rag-dokumente
+spec:
+  capacity: { storage: 1Gi }
+  accessModes: [ReadOnlyMany]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef: { namespace: rag, name: dokumente }
+  hostPath:
+    path: /rag-daten/raw
+    type: Directory
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: dokumente
+spec:
+  accessModes: [ReadOnlyMany]
+  storageClassName: ""
+  volumeName: rag-dokumente
+  resources:
+    requests: { storage: 1Gi }

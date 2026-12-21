@@ -1,0 +1,10 @@
+# Sprachmodell: Die API spricht immer "http://ollama:11434" an.
+# Wohin dieser Name zeigt, bestimmt das Overlay – lokal auf den Ollama-Container neben dem
+# Cluster (ADR 004), auf einem Server mit GPU-Nodes auf einen Ollama-Pod im Cluster.
+apiVersion: v1
+kind: Service
+metadata:
+  name: ollama
+spec:
+  ports:
+    - { name: http, port: 11434, targetPort: 11434, protocol: TCP }

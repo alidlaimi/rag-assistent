@@ -1,0 +1,36 @@
+# nginx im Cluster: liefert die Oberfläche aus und vermittelt die Tokens (wie vite.config.ts).
+# Der Browser schickt nur "X-Testbenutzer: studentin"; nginx setzt das passende Token
+# und leitet an die API weiter. Unbekannter Benutzer -> kein Token -> die API antwortet 401.
+# ${...} in Grossbuchstaben ersetzt nginx beim Start aus der Umgebung (Kubernetes-Secret).
+
+map $http_x_testbenutzer $testbenutzer_token {
+    default     "";
+    studentin   "Bearer ${TOKEN_STUDENTIN}";
+    mitarbeiter "Bearer ${TOKEN_MITARBEITER}";
+}
+
+server {
+    listen 8080;
+    server_name _;
+    server_tokens off;
+    root /usr/share/nginx/html;
+
+    # Für Readiness- und Liveness-Probe
+    location = /health {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    location /api/ {
+        proxy_pass ${API_ADRESSE}/;
+        proxy_set_header Authorization $testbenutzer_token;  # leer = Kopfzeile entfällt
+        proxy_set_header X-Testbenutzer "";                   # nicht an die API weitergeben
+        proxy_read_timeout 180s;                              # lokales Modell braucht Zeit
+    }
+
+    # Einzelseiten-App: unbekannte Pfade liefern index.html
+    location / {
+        try_files $uri /index.html;
+    }
+}

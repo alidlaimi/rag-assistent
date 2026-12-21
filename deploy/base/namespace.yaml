@@ -1,0 +1,9 @@
+# Pod Security "restricted": Kubernetes selbst lehnt jeden Pod ab, der als root laufen,
+# Rechte ausweiten oder Host-Ordner direkt einbinden will – nicht nur unsere Manifeste.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: rag
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest

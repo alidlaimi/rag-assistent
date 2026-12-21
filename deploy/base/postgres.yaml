@@ -1,0 +1,71 @@
+# PostgreSQL mit pgvector, Daten auf einem eigenen Volume (überleben Neustarts).
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  labels: { app: postgres }
+spec:
+  selector: { app: postgres }
+  ports:
+    - { name: postgres, port: 5432, targetPort: 5432 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  labels: { app: postgres }
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels: { app: postgres }
+  template:
+    metadata:
+      labels: { app: postgres }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999        # Benutzer "postgres" im Image
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: postgres
+          image: pgvector/pgvector:pg17
+          env:
+            - { name: POSTGRES_USER, value: rag }
+            - { name: POSTGRES_DB, value: rag }
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: rag-geheimnisse, key: POSTGRES_PASSWORD }
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+          ports:
+            - containerPort: 5432
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { cpu: "1", memory: 1Gi }
+          readinessProbe:
+            exec: { command: [pg_isready, -U, rag, -d, rag] }
+            periodSeconds: 5
+          livenessProbe:
+            exec: { command: [pg_isready, -U, rag, -d, rag] }
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          volumeMounts:
+            - { name: daten, mountPath: /var/lib/postgresql/data }
+            - { name: laufzeit, mountPath: /var/run/postgresql }   # Socket-Datei
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: laufzeit, emptyDir: {} }
+        - { name: tmp, emptyDir: {} }
+  volumeClaimTemplates:
+    - metadata:
+        name: daten
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests: { storage: 2Gi }

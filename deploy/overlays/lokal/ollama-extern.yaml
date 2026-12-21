@@ -1,0 +1,30 @@
+# Lokal läuft Ollama neben dem Cluster (Docker Compose, mit Grafikkarte) – warum: ADR 004.
+# scripts/cluster_anlegen.ps1 hängt den Container mit dieser festen IP ins Cluster-Netz.
+
+# Der Service "ollama" (Basis) zeigt auf genau diese eine Adresse
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: ollama-extern
+  labels:
+    kubernetes.io/service-name: ollama
+addressType: IPv4
+ports:
+  - { name: http, port: 11434, protocol: TCP }
+endpoints:
+  - addresses: ["172.28.0.100"]
+---
+# Einzige Verbindung aus dem Cluster hinaus: API -> Ollama, genau diese IP, genau dieser Port
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api-zu-ollama
+spec:
+  podSelector:
+    matchLabels: { app: api }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock: { cidr: 172.28.0.100/32 }
+      ports:
+        - { protocol: TCP, port: 11434 }

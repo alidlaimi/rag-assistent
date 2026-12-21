@@ -1,0 +1,12 @@
+# Basis: die Anwendung ohne ortsabhängige Werte (Image-Tags, Modell, Adressen -> Overlay).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - networkpolicies.yaml
+  - postgres.yaml
+  - api.yaml
+  - web.yaml
+  - ollama.yaml
+  - dokumente.yaml
+  - einlesen-job.yaml

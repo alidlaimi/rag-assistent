@@ -32,6 +32,7 @@ def keine_echte_datenbank(monkeypatch):
 def kein_testmodus(monkeypatch):
     """Unit-Tests laufen ohne Testmodus, auch wenn LLM_MODUS in der Umgebung gesetzt ist."""
     monkeypatch.delenv("LLM_MODUS", raising=False)
+    monkeypatch.delenv("LLM_ANBIETER", raising=False)
 
 
 @pytest.fixture(autouse=True)

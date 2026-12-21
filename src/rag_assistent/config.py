@@ -52,17 +52,46 @@ PREISE_USD = {
 }
 
 
-def testmodus() -> bool:
-    """LLM_MODUS=stub: Ein festes Testmodell (stub_llm.py) antwortet statt Claude.
+# Lokales Sprachmodell über Ollama (LLM_ANBIETER=lokal)
+OLLAMA_KONTEXT = 8192  # Tokens; Ollama nimmt sonst 4096 und schneidet Auszüge stillschweigend ab
+OLLAMA_TIMEOUT_S = 180  # ein Modellaufruf auf dem Laptop dauert Sekunden, nicht Minuten
 
-    Für End-to-End-Tests: immer gleiche Antworten, keine API-Kosten, kein Schlüssel nötig.
+LLM_ANBIETER = ("claude", "lokal", "stub")
+
+
+def llm_anbieter() -> str:
+    """Welches Sprachmodell antwortet: 'claude' (Anthropic), 'lokal' (Ollama) oder 'stub'.
+
+    Gesteuert über LLM_ANBIETER. Der bisherige Schalter LLM_MODUS=stub gilt weiterhin,
+    damit bestehende Tests und Pipelines unverändert laufen. Ein unbekannter Wert bricht
+    ab, statt stillschweigend auf Claude zu fallen: Wer 'lokal' meint und sich vertippt,
+    soll nicht unbemerkt Text an einen externen Dienst schicken.
     Wird bei jedem Aufruf gelesen (nicht beim Import), damit Tests es umschalten können.
     """
-    return os.getenv("LLM_MODUS", "").strip().lower() == "stub"
+    if os.getenv("LLM_MODUS", "").strip().lower() == "stub":
+        return "stub"
+    wert = os.getenv("LLM_ANBIETER", "claude").strip().lower() or "claude"
+    if wert not in LLM_ANBIETER:
+        raise ValueError(
+            f"Unbekannter LLM_ANBIETER '{wert}' – erlaubt: {', '.join(LLM_ANBIETER)}"
+        )
+    return wert
+
+
+def testmodus() -> bool:
+    """Testmodus: Ein festes Testmodell (stub_llm.py) antwortet statt eines echten Modells.
+
+    Für End-to-End-Tests: immer gleiche Antworten, keine API-Kosten, kein Schlüssel nötig.
+    """
+    return llm_anbieter() == "stub"
 
 
 def kosten_usd(modell: str, input_tokens: int, output_tokens: int) -> float:
-    """Kosten einer Anfrage in USD; unbekanntes Modell -> 0 (wird im Bericht sichtbar)."""
+    """Kosten einer Anfrage in USD; unbekanntes Modell -> 0 (wird im Bericht sichtbar).
+
+    Lokale Modelle (z.B. qwen3:8b) stehen bewusst nicht in PREISE_USD: Sie verursachen
+    keine API-Kosten. Strom und Hardware sind nicht eingerechnet.
+    """
     preis_in, preis_out = PREISE_USD.get(modell, (0.0, 0.0))
     return (input_tokens * preis_in + output_tokens * preis_out) / 1_000_000
 
@@ -78,6 +107,8 @@ class Settings:
     pg_host: str
     pg_port: int
     protokoll_salt: str = field(default="", repr=False)
+    ollama_url: str = "http://127.0.0.1:11434"
+    ollama_model: str = "qwen3:8b"
 
     def db_params(self) -> dict:
         """Verbindungsparameter für psycopg.connect(**params)."""
@@ -89,6 +120,12 @@ class Settings:
             "port": self.pg_port,
         }
 
+    def modell(self) -> str:
+        """Name des Modells, das gerade antwortet – für Berichte und Ausgaben."""
+        return {"claude": self.claude_model, "lokal": self.ollama_model}.get(
+            llm_anbieter(), "stub"
+        )
+
 
 def get_settings() -> Settings:
     """Liest die Einstellungen beim Aufruf (nicht beim Import) – so lassen sie sich testen."""
@@ -98,7 +135,11 @@ def get_settings() -> Settings:
         pg_user=os.getenv("POSTGRES_USER", "rag"),
         pg_password=os.getenv("POSTGRES_PASSWORD", ""),
         pg_db=os.getenv("POSTGRES_DB", "rag"),
-        pg_host=os.getenv("POSTGRES_HOST", "localhost"),
+        # 127.0.0.1 statt "localhost": Unter Windows mit Docker Desktop versucht der Treiber
+        # bei "localhost" zuerst IPv6 (::1) und wartet dort bis zum Zeitlimit – gemessen 130 s.
+        pg_host=os.getenv("POSTGRES_HOST", "127.0.0.1"),
         pg_port=int(os.getenv("POSTGRES_PORT", "5432")),
         protokoll_salt=os.getenv("PROTOKOLL_SALT", ""),
+        ollama_url=os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/"),
+        ollama_model=os.getenv("OLLAMA_MODEL", "qwen3:8b"),
     )

@@ -65,7 +65,7 @@ def main() -> int:
         else ("einfaches RAG" if args.ohne_agent else "Agent")
     )
     print(
-        f"Testset: {len(faelle)} Fälle · Modus: {modus} · Modell: {get_settings().claude_model}\n"
+        f"Testset: {len(faelle)} Fälle · Modus: {modus} · Modell: {get_settings().modell()}\n"
     )
 
     bewertungen = []
@@ -106,7 +106,7 @@ def main() -> int:
         "zeitpunkt": zeit.isoformat(timespec="seconds"),
         "modus": modus,
         "label": args.label,
-        "modell": None if args.nur_suche else get_settings().claude_model,
+        "modell": None if args.nur_suche else get_settings().modell(),
         "top_k": TOP_K,
         "chunking": f"{CHUNK_MAX_ZEICHEN}/{CHUNK_UEBERLAPPUNG}",
         "anzahl_faelle": len(faelle),

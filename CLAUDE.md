@@ -58,7 +58,10 @@ On-Premises-Ausbau (Branch `onprem`):
   gegen das echte Modell: `$env:E2E_ECHTES_MODELL=1; pytest -m e2e` (kostet wenige Rappen).
 
 - On-Premises (ab dem genannten Meilenstein):
+  - Ollama starten (M1): `docker compose up -d ollama`
   - Lokales Modell einmalig laden (M1): `docker compose exec ollama ollama pull qwen3:8b`
+  - Vergleich Claude gegen lokal: `eval/vergleich_claude_lokal.md`
+  - Langsamkeit eingrenzen: `python scripts/messe_suche.py` (Zeit pro Teilschritt)
   - Mit lokalem Modell starten (M1): `$env:LLM_ANBIETER="lokal"`
   - Berechtigungstests (M2): `pytest tests/test_berechtigungen.py`
   - Oberfläche (M3): `cd web; npm install; npm run dev`

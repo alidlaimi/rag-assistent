@@ -41,7 +41,8 @@ Sprachmodell, umschaltbar über `LLM_ANBIETER` (ab M1, Wechsel nur in `llm.py`):
 On-Premises-Ausbau (Branch `onprem`):
 - Berechtigungen: Gruppen pro Abschnitt, Filter in der SQL-Abfrage vor dem Ranking
 - Oberfläche: React mit TypeScript und Vite (`web/`); Streamlit bleibt fürs Monitoring
-- Kubernetes lokal mit k3d (k3s setzt NetworkPolicies durch), Manifeste mit Kustomize (`deploy/`)
+- Kubernetes lokal mit k3d (k3s setzt NetworkPolicies durch), Manifeste mit Kustomize (`deploy/`);
+  Ollama läuft lokal neben dem Cluster (GPU unter WSL2, ADR 004)
 - GitOps mit Argo CD, Default-Deny-Egress
 - MCP-Server mit einem Werkzeug (`dokumente_durchsuchen`), gleiche Suche und Berechtigungen
 - Architektur-Entscheide: `docs/adr/`
@@ -67,7 +68,14 @@ On-Premises-Ausbau (Branch `onprem`):
   - Als bestimmter Benutzer fragen (M2): `python scripts/ask.py --als mitarbeiter "..."`
   - Berechtigungstests (M2, Datenbank muss laufen): `pytest tests/test_berechtigungen.py`
   - Oberfläche (M3): `cd web; npm install; npm run dev`
-  - Cluster (M4): `k3d cluster create rag` (genaue Optionen folgen in M4)
+  - Cluster anlegen (M4): `.\scripts\cluster_anlegen.ps1` (k3d aus `deploy/k3d-cluster.yaml`,
+    Ollama mit fester IP ins Cluster-Netz); löschen: `k3d cluster delete rag`
+  - Images (M4): `docker build -t localhost:5111/rag-api:<tag> .` bzw. `... rag-web:<tag> web`,
+    dann `docker push`; ausrollen = `newTag` in `deploy/overlays/lokal/kustomization.yaml` ändern und pushen
+  - Secret (M4): von Hand nach `deploy/vorlagen/rag-geheimnisse.md`
+  - Argo CD (M4): `kubectl apply -f deploy/argocd/application.yaml`; Oberfläche:
+    `kubectl -n argocd port-forward svc/argocd-server 8443:443` -> https://localhost:8443
+  - Anwendung im Cluster: `kubectl -n rag port-forward svc/web 8080:8080` -> http://localhost:8080
   - Abschottung prüfen (M4): `.\scripts\pruefe_abschottung.ps1`
   - Für Messungen mit dem lokalen Modell: Laptop am Netz, Energiemodus «Beste Leistung».
 

@@ -5,6 +5,11 @@ Begriffe wie "höchstens 10 Semester" oder Paragrafennummern. Die Volltextsuche 
 solche Wörter. Reciprocal Rank Fusion (RRF) kombiniert beide Ranglisten: Ein Abschnitt, der
 in beiden weit oben steht, gewinnt – ohne dass die unterschiedlichen Punkteskalen
 vergleichbar sein müssen.
+
+Berechtigungen (ADR 001, ADR 002): Die Suche bekommt immer die Gruppen der angemeldeten
+Person. Nur Abschnitte, deren Gruppen sich damit überschneiden, kommen überhaupt in die
+Vektor- und die Volltextsuche. Gesperrte Abschnitte nehmen also weder am Ranking noch an
+der Fusion noch an der Schwelle teil – sie existieren für diese Person schlicht nicht.
 """
 
 from collections import Counter
@@ -35,11 +40,14 @@ WITH q AS (
            -- Stichwörter mit ODER verknüpfen (Standard wäre UND, das findet selten etwas)
            to_tsquery('german', replace(plainto_tsquery('german', %(frage)s)::text, ' & ', ' | ')) AS t
 ),
--- Optionaler Filter auf Dokumente: NULL = alle Dokumente durchsuchen
+-- Was diese Person sehen darf – VOR jedem Ranking (ADR 002).
+-- && heisst "überschneiden sich": mindestens eine Gruppe des Abschnitts gehört der Person.
+-- Zusätzlich optional auf bestimmte Dokumente: NULL = alle erlaubten Dokumente.
 erlaubt AS (
     SELECT c.id
     FROM chunks c JOIN documents d ON d.id = c.document_id
-    WHERE %(quellen)s::text[] IS NULL OR d.source_id = ANY(%(quellen)s::text[])
+    WHERE c.gruppen && %(gruppen)s::text[]
+      AND (%(quellen)s::text[] IS NULL OR d.source_id = ANY(%(quellen)s::text[]))
 ),
 vektor AS (
     SELECT c.id, row_number() OVER (ORDER BY c.embedding <=> q.v) AS rang
@@ -87,6 +95,8 @@ def diversify(
 
 def search(
     frage: str,
+    *,
+    gruppen: list[str],
     k: int = TOP_K,
     per_doc: int = MAX_PRO_DOKUMENT,
     candidates: int = KANDIDATEN,
@@ -94,12 +104,20 @@ def search(
 ) -> list[Hit]:
     """Sucht die passendsten Abschnitte zur Frage (hybrid, nach RRF sortiert).
 
-    `quellen` beschränkt die Suche auf diese Dokument-IDs (source_id), z.B. ["zh-vrg"].
-    Standard None: alle Dokumente.
+    `gruppen`: Gruppen der angemeldeten Person, immer vom Server bestimmt. Pflicht und ohne
+    Standardwert: Ein Aufruf ohne Gruppen ist ein Programmierfehler, kein "alles sehen".
+    `quellen` beschränkt die Suche zusätzlich auf diese Dokument-IDs, z.B. ["zh-vrg"].
     """
+    if not gruppen:
+        raise ValueError("Suche ohne Gruppen: Berechtigungen fehlen")
     vec = embed_query(frage)
     with get_connection() as conn:
         register_vector(conn)
+        # Der HNSW-Index liefert die nächsten Nachbarn, bevor der Gruppenfilter greift. Liegen
+        # viele gesperrte Abschnitte nahe an der Frage, blieben sonst zu wenige erlaubte übrig.
+        # Iterativer Scan (pgvector ab 0.8): sucht weiter, bis genug erlaubte Treffer da sind.
+        # Das betrifft nur die Vollständigkeit, nie die Sicherheit – der Filter gilt immer.
+        conn.execute("SET LOCAL hnsw.iterative_scan = relaxed_order", None)
         rows = conn.execute(
             HYBRID_SQL,
             {
@@ -108,6 +126,7 @@ def search(
                 "n": candidates,
                 "rrf_k": RRF_K,
                 "quellen": quellen,
+                "gruppen": list(gruppen),
             },
         ).fetchall()
     return diversify([Hit(*row) for row in rows], k, per_doc)

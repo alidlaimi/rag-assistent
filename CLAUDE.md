@@ -63,7 +63,9 @@ On-Premises-Ausbau (Branch `onprem`):
   - Vergleich Claude gegen lokal: `eval/vergleich_claude_lokal.md`
   - Langsamkeit eingrenzen: `python scripts/messe_suche.py` (Zeit pro Teilschritt)
   - Mit lokalem Modell starten (M1): `$env:LLM_ANBIETER="lokal"`
-  - Berechtigungstests (M2): `pytest tests/test_berechtigungen.py`
+  - Testbenutzer-Tokens erzeugen (M2): `python scripts/testbenutzer_tokens.py` -> Zeilen in `.env`
+  - Als bestimmter Benutzer fragen (M2): `python scripts/ask.py --als mitarbeiter "..."`
+  - Berechtigungstests (M2, Datenbank muss laufen): `pytest tests/test_berechtigungen.py`
   - Oberfläche (M3): `cd web; npm install; npm run dev`
   - Cluster (M4): `k3d cluster create rag` (genaue Optionen folgen in M4)
   - Abschottung prüfen (M4): `.\scripts\pruefe_abschottung.ps1`

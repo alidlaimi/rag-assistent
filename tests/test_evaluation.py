@@ -13,7 +13,7 @@ from rag_assistent.evaluation import (
     load_testset,
     zusammenfassung,
 )
-from rag_assistent.pdf_reader import read_pdf
+from rag_assistent.pdf_reader import read_document
 from rag_assistent.rag import KEINE_ANTWORT, Answer
 from rag_assistent.retrieval import Hit
 from rag_assistent.sources import load_sources
@@ -37,7 +37,7 @@ def hit(dok: str, seite: int) -> Hit:
 
 
 def test_testset_umfang_und_ids():
-    assert 20 <= len(FAELLE) <= 30
+    assert 20 <= len(FAELLE) <= 40  # 30 Fachfragen + Berechtigungsfälle (M2)
     assert len({f.id for f in FAELLE}) == len(FAELLE)
 
 
@@ -61,7 +61,7 @@ def test_testset_ist_konsistent():
 )
 def test_pflichtbegriffe_stehen_in_der_quelle():
     """Jede Fakten-Erwartung muss auf mindestens einer angegebenen Seite belegt sein."""
-    seiten = {s.id: dict(read_pdf(s.pfad)) for s in load_sources()}
+    seiten = {s.id: dict(read_document(s.pfad)) for s in load_sources()}
     for f in (f for f in FAELLE if f.kategorie == "fakt"):
         for muster in f.muss:
             belegt = any(

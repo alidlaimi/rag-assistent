@@ -15,16 +15,21 @@ Ausführen (Datenbank muss laufen: docker compose up -d):
 """
 
 import os
+import secrets
 import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 import pytest
 import requests
+import yaml
 from playwright.sync_api import expect
+
+from rag_assistent.benutzer import token_hash
 
 PROJEKT = Path(__file__).resolve().parents[2]
 START_TIMEOUT_S = 120  # die API lädt beim Start das Embedding-Modell
@@ -37,6 +42,28 @@ ECHTES_MODELL = os.getenv("E2E_ECHTES_MODELL") == "1"
 # Wie lange expect() auf ein Element wartet: Das echte Modell braucht für eine Agent-Antwort
 # mit Werkzeug bis zu einer Minute, das Testmodell wenige Sekunden.
 expect.set_options(timeout=90_000 if ECHTES_MODELL else 20_000)
+
+
+# Testbenutzer mit Tokens, die erst in diesem Lauf entstehen – kein Token steht im Code.
+# Die API liest die Benutzer aus einer temporären Datei, der Chat bekommt die Tokens als
+# TOKEN_<KENNUNG> (wie aus der .env). Gruppen wie in data/benutzer.yaml.
+E2E_TOKENS = {k: secrets.token_urlsafe(16) for k in ("studentin", "mitarbeiter")}
+_E2E_GRUPPEN = {
+    "studentin": ["alle", "studierende"],
+    "mitarbeiter": ["alle", "personal", "informatik"],
+}
+E2E_BENUTZER_DATEI = Path(tempfile.mkdtemp(prefix="rag-e2e-")) / "benutzer.yaml"
+E2E_BENUTZER_DATEI.write_text(
+    yaml.safe_dump(
+        {
+            "benutzer": {
+                k: {"name": k.capitalize(), "gruppen": g, "token_sha256": token_hash(E2E_TOKENS[k])}
+                for k, g in _E2E_GRUPPEN.items()
+            }
+        }
+    ),
+    encoding="utf-8",
+)
 
 
 def pytest_collection_modifyitems(items):
@@ -65,6 +92,8 @@ def server_umgebung() -> dict:
         "POSTGRES_DB": E2E_DATENBANK,
         "PROTOKOLL_SALT": "e2e-test-salt",
         "RATE_LIMIT_PRO_MINUTE": "1000",  # die Tests fragen schneller als ein Mensch
+        "BENUTZER_DATEI": str(E2E_BENUTZER_DATEI),
+        **{f"TOKEN_{k.upper()}": t for k, t in E2E_TOKENS.items()},
     }
     if not ECHTES_MODELL:
         umgebung["LLM_MODUS"] = "stub"

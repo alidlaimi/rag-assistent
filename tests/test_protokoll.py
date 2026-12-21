@@ -9,6 +9,14 @@ from rag_assistent.rag import Answer
 from rag_assistent.retrieval import Hit
 
 client = TestClient(api.app)
+
+
+@pytest.fixture(autouse=True)
+def angemeldet(testbenutzer):
+    """Diese Tests prüfen die API-Logik, nicht die Anmeldung: immer angemeldet."""
+    client.headers["Authorization"] = f"Bearer {testbenutzer['mitarbeiter']}"
+    yield
+    client.headers.pop("Authorization", None)
 FRAGE = "Ich, Max Muster, wohne an der Bahnhofstrasse 1 – bis wann läuft meine Frist?"
 
 
@@ -68,10 +76,10 @@ def test_fehler_beim_schreiben_wird_nicht_weitergereicht(monkeypatch):
 def test_api_protokolliert_erfolg_und_fehler(monkeypatch):
     geschrieben = []
     monkeypatch.setattr(api.protokoll, "schreibe", geschrieben.append)
-    monkeypatch.setattr(api.agent, "run", lambda frage: antwort())
+    monkeypatch.setattr(api.agent, "run", lambda frage, **kw: antwort())
     assert client.post("/ask", json={"frage": FRAGE}).status_code == 200
 
-    def kaputt(frage):
+    def kaputt(frage, **kw):
         raise TimeoutError("intern")
 
     monkeypatch.setattr(api.agent, "run", kaputt)
@@ -81,7 +89,7 @@ def test_api_protokolliert_erfolg_und_fehler(monkeypatch):
 
 
 def test_statistik_endpunkt(monkeypatch):
-    monkeypatch.setattr(api.protokoll, "statistik", lambda tage: {"tage": tage})
+    monkeypatch.setattr(api.protokoll, "statistik", lambda tage, gruppen: {"tage": tage})
     assert client.get("/statistik?tage=7").json() == {"tage": 7}
     assert client.get("/statistik?tage=0").status_code == 422
 

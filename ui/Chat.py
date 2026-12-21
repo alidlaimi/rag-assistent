@@ -7,6 +7,7 @@ import os
 
 import requests
 import streamlit as st
+from anmeldung import anmelden, kopfzeile
 
 API_URL = os.getenv("API_URL", "http://localhost:8000")
 
@@ -15,6 +16,8 @@ BEISPIELE = [
     "Ich leiste nächstes Semester Militärdienst. Entwirf mir ein Gesuch um Urlaub an der ZHdK.",
     "Unter welchen Voraussetzungen werden Studiengebühren erlassen?",
     "Darf ich KI-Tools für meine Abschlussarbeit an der ZHdK verwenden?",
+    # Berechtigungen: nur für Mitarbeiter beantwortbar (fiktives internes Dokument)
+    "Wie hoch ist das jährliche Budget für KI-Projekte?",
     "Wie wird das Wetter morgen in Zürich?",
 ]
 
@@ -23,9 +26,12 @@ st.set_page_config(
 )
 
 
-def frage_stellen(frage: str, mit_agent: bool) -> dict:
+def frage_stellen(frage: str, mit_agent: bool, token: str) -> dict:
     response = requests.post(
-        f"{API_URL}/ask", json={"frage": frage, "agent": mit_agent}, timeout=180
+        f"{API_URL}/ask",
+        json={"frage": frage, "agent": mit_agent},
+        headers=kopfzeile(token),
+        timeout=180,
     )
     response.raise_for_status()
     return response.json()
@@ -66,9 +72,10 @@ def antwort_anzeigen(daten: dict, nr: int) -> None:
     if zitiert:
         with st.expander(f"📚 Quellen ({len(zitiert)})"):
             for q in zitiert:
-                st.markdown(
-                    f"**[{q['nr']}]** [{q['titel']}, Seite {q['seite']}]({q['url']})"
-                )
+                stelle = f"{q['titel']}, Seite {q['seite']}"
+                # Erfundene interne Testdokumente haben keinen Link
+                link = f"[{stelle}]({q['url']})" if q["url"] else stelle
+                st.markdown(f"**[{q['nr']}]** {link}")
                 st.caption(q["auszug"][:400] + "…")
 
     if daten["ungueltige_zitate"]:
@@ -89,6 +96,8 @@ def antwort_anzeigen(daten: dict, nr: int) -> None:
 # ---------------- Seitenleiste ----------------
 with st.sidebar:
     st.header("📄 RAG-Assistent")
+token = anmelden()  # Auswahl "Angemeldet als"; Gruppen bestimmt allein die API
+with st.sidebar:
     st.write(
         "Fragen zu Reglementen und Merkblättern der ZHdK und des Kantons Zürich – "
         "mit Quellenangabe."
@@ -127,7 +136,7 @@ if frage:
     with st.chat_message("assistant"):
         try:
             with st.spinner("Suche in den Dokumenten …"):
-                daten = frage_stellen(frage, mit_agent)
+                daten = frage_stellen(frage, mit_agent, token)
             antwort_anzeigen(daten, len(st.session_state.verlauf))
             st.session_state.verlauf.append({"rolle": "assistant", "daten": daten})
         except requests.ConnectionError:
@@ -137,6 +146,9 @@ if frage:
             )
         except requests.HTTPError as exc:
             st.session_state.verlauf.pop()
+            if exc.response.status_code == 401:
+                st.error("Anmeldung abgelehnt. Stimmen die TOKEN_-Zeilen in der .env?")
+                st.stop()
             st.error(
                 f"Fehler der API: {exc.response.status_code} – {exc.response.json().get('detail')}"
             )

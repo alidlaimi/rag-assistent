@@ -15,6 +15,10 @@ from rag_assistent.config import get_settings, kosten_usd, llm_anbieter
 from rag_assistent.rag import KEINE_ANTWORT
 from rag_assistent.retrieval import Hit
 
+# Gruppen für Tests der Logik: nur öffentliche Dokumente (Berechtigungen: test_berechtigungen.py)
+ALLE = ["alle"]
+
+
 
 @pytest.fixture
 def lokal(monkeypatch):
@@ -121,7 +125,7 @@ def test_agent_laeuft_lokal_mit_werkzeug(lokal, kein_netzwerk, kein_anthropic, m
     )
     monkeypatch.setattr(ollama_llm.requests, "post", ollama)
 
-    a = agent.run("Entscheid am 4. März 2026 erhalten – bis wann Rekurs?")
+    a = agent.run("Entscheid am 4. März 2026 erhalten – bis wann Rekurs?", gruppen=ALLE)
 
     assert a.antwort == "Die Rekursfrist beträgt 30 Tage [1]."
     assert a.modell == "qwen3:8b"
@@ -180,7 +184,7 @@ def test_ungueltiger_werkzeugaufruf_im_agent_wird_zurueckgemeldet(lokal, monkeyp
         Hit(1, "d", "D", "https://x", 1, "Text", 0.9)])
     ollama = FalschesOllama(werkzeug("gibt_es_nicht", {}), text("Keine Angabe [1]."))
     monkeypatch.setattr(ollama_llm.requests, "post", ollama)
-    a = agent.run("Frage zu Text")
+    a = agent.run("Frage zu Text", gruppen=ALLE)
     assert a.werkzeuge[0].fehler is True
     assert "Unbekanntes Werkzeug" in ollama.anfragen[1]["messages"][-1]["content"]
     assert a.antwort == "Keine Angabe [1]."

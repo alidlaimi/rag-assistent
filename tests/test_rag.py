@@ -4,6 +4,10 @@ from rag_assistent import rag
 from rag_assistent.llm import LlmResult
 from rag_assistent.retrieval import Hit, diversify
 
+# Gruppen für Tests der Logik: nur öffentliche Dokumente (Berechtigungen: test_berechtigungen.py)
+ALLE = ["alle"]
+
+
 
 def hit(source: str, score: float, seite: int = 1) -> Hit:
     return Hit(
@@ -45,20 +49,20 @@ def test_zitate_werden_erkannt_ohne_duplikate():
 
 
 def test_ohne_relevante_treffer_wird_modell_nicht_aufgerufen(monkeypatch):
-    monkeypatch.setattr(rag, "search", lambda frage: [hit("a", 0.10)])
+    monkeypatch.setattr(rag, "search", lambda frage, **kw: [hit("a", 0.10)])
 
     def darf_nicht_laufen(*args, **kwargs):
         raise AssertionError("Modell darf nicht aufgerufen werden")
 
     monkeypatch.setattr(rag.llm, "complete", darf_nicht_laufen)
-    a = rag.answer("Wie ist das Wetter?")
+    a = rag.answer("Wie ist das Wetter?", gruppen=ALLE)
     assert a.gefunden is False
     assert a.antwort == rag.KEINE_ANTWORT
 
 
 def test_antwort_mit_quellen_und_ungueltigem_zitat(monkeypatch):
     monkeypatch.setattr(
-        rag, "search", lambda frage: [hit("a", 0.95, 3), hit("b", 0.90, 5)]
+        rag, "search", lambda frage, **kw: [hit("a", 0.95, 3), hit("b", 0.90, 5)]
     )
     monkeypatch.setattr(
         rag.llm,
@@ -71,7 +75,7 @@ def test_antwort_mit_quellen_und_ungueltigem_zitat(monkeypatch):
             abgeschnitten=False,
         ),
     )
-    a = rag.answer("Urlaub?")
+    a = rag.answer("Urlaub?", gruppen=ALLE)
     assert a.gefunden is True
     assert [h.source_id for h in a.quellen] == ["a"]
     assert a.ungueltige_zitate == [4]
@@ -80,7 +84,7 @@ def test_antwort_mit_quellen_und_ungueltigem_zitat(monkeypatch):
 
 def test_schwelle_gilt_fuer_besten_treffer(monkeypatch):
     # Ein schwacher Stichwort-Treffer darf mitkommen, wenn der beste Treffer relevant ist
-    monkeypatch.setattr(rag, "search", lambda frage: [hit("a", 0.95), hit("b", 0.40)])
+    monkeypatch.setattr(rag, "search", lambda frage, **kw: [hit("a", 0.95), hit("b", 0.40)])
     aufgerufen = []
     monkeypatch.setattr(
         rag.llm,
@@ -96,6 +100,6 @@ def test_schwelle_gilt_fuer_besten_treffer(monkeypatch):
             )
         ),
     )
-    a = rag.answer("Frage?")
+    a = rag.answer("Frage?", gruppen=ALLE)
     assert aufgerufen and a.gefunden
     assert len(a.treffer) == 2

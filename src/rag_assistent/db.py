@@ -32,6 +32,17 @@ ALTER TABLE chunks ADD COLUMN IF NOT EXISTS tsv tsvector
     GENERATED ALWAYS AS (to_tsvector('german', text)) STORED;
 CREATE INDEX IF NOT EXISTS chunks_tsv_idx ON chunks USING gin (tsv);
 
+-- Berechtigungen: erlaubte Gruppen pro Dokument und – für eine schnelle Suche – pro Abschnitt.
+-- Bestehende Daten waren alle öffentlich, daher beim Hinzufügen der Spalte 'alle'.
+-- Danach wird der Standardwert entfernt: Neue Einträge MÜSSEN ihre Gruppen nennen.
+-- Sonst würde ein vergessenes Feld ein internes Dokument stillschweigend öffentlich machen.
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS gruppen text[] NOT NULL DEFAULT '{{alle}}';
+ALTER TABLE documents ALTER COLUMN gruppen DROP DEFAULT;
+ALTER TABLE chunks ADD COLUMN IF NOT EXISTS gruppen text[] NOT NULL DEFAULT '{{alle}}';
+ALTER TABLE chunks ALTER COLUMN gruppen DROP DEFAULT;
+-- GIN-Index: beantwortet "überschneiden sich die Gruppen?" (Operator &&) ohne alle Zeilen zu lesen
+CREATE INDEX IF NOT EXISTS chunks_gruppen_idx ON chunks USING gin (gruppen);
+
 -- Protokoll jeder Anfrage über die API (Monitoring). Die Frage selbst wird nicht
 -- gespeichert, nur Länge und eine Prüfsumme (HMAC) – Datensparsamkeit.
 CREATE TABLE IF NOT EXISTS anfragen (

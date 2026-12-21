@@ -7,10 +7,13 @@ protokoll.schreibe() fängt das ab, wie im Betrieb bei einem Datenbankausfall.
 """
 
 import importlib.util
+import secrets
 
 import pytest
+import yaml
 
 from rag_assistent import api, protokoll
+from rag_assistent.benutzer import token_hash
 
 # E2E-Tests brauchen Playwright (pip install -e ".[e2e]"). Ohne Playwright wird der Ordner
 # gar nicht eingesammelt – sonst bricht schon das Laden von tests/e2e/conftest.py ab,
@@ -39,3 +42,37 @@ def kein_testmodus(monkeypatch):
 def frisches_rate_limit():
     """Jeder Test startet ohne frühere Anfragen im Rate-Limit."""
     api._anfragen_pro_absender.clear()
+
+
+# Gruppen der Testbenutzer – dieselben wie in data/benutzer.yaml
+TESTBENUTZER = {
+    "studentin": ["alle", "studierende"],
+    "mitarbeiter": ["alle", "personal", "informatik"],
+}
+
+
+@pytest.fixture
+def testbenutzer(tmp_path, monkeypatch) -> dict[str, str]:
+    """Testbenutzer mit Tokens, die erst zur Laufzeit entstehen – kein Token steht im Code.
+
+    Gibt {kennung: token} zurück. Die API liest die Benutzer aus einer temporären Datei.
+    """
+    tokens = {kennung: secrets.token_urlsafe(16) for kennung in TESTBENUTZER}
+    daten = {
+        "benutzer": {
+            kennung: {
+                "name": kennung.capitalize(),
+                "gruppen": gruppen,
+                "token_sha256": token_hash(tokens[kennung]),
+            }
+            for kennung, gruppen in TESTBENUTZER.items()
+        }
+    }
+    datei = tmp_path / "benutzer.yaml"
+    datei.write_text(yaml.safe_dump(daten), encoding="utf-8")
+    monkeypatch.setenv("BENUTZER_DATEI", str(datei))
+    return tokens
+
+
+def kopfzeile(token: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}

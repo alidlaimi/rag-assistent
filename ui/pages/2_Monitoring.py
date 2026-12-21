@@ -5,6 +5,7 @@ import os
 import pandas as pd
 import requests
 import streamlit as st
+from anmeldung import anmelden, kopfzeile
 
 API_URL = os.getenv("API_URL", "http://localhost:8000")
 
@@ -17,6 +18,8 @@ st.caption(
     "nur Länge und Prüfsumme."
 )
 
+token = anmelden()  # das Dashboard zeigt nur Dokumente, die diese Person sehen darf
+
 tage = st.segmented_control(
     "Zeitraum",
     options=[1, 7, 30, 90],
@@ -25,8 +28,14 @@ tage = st.segmented_control(
 )
 try:
     daten = requests.get(
-        f"{API_URL}/statistik", params={"tage": tage or 30}, timeout=30
+        f"{API_URL}/statistik",
+        params={"tage": tage or 30},
+        headers=kopfzeile(token),
+        timeout=30,
     )
+    if daten.status_code == 401:
+        st.error("Anmeldung abgelehnt. Stimmen die TOKEN_-Zeilen in der .env?")
+        st.stop()
     daten.raise_for_status()
     daten = daten.json()
 except requests.RequestException:

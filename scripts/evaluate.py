@@ -17,6 +17,7 @@ from dataclasses import asdict
 from datetime import datetime
 
 from rag_assistent import agent
+from rag_assistent.benutzer import lade as lade_benutzer
 from rag_assistent.config import (
     CHUNK_MAX_ZEICHEN,
     CHUNK_UEBERLAPPUNG,
@@ -40,6 +41,11 @@ BERICHT = ROOT / "eval" / "bericht.md"
 
 def zeichen(wert) -> str:
     return {True: "✓", False: "✗", None: "·"}[wert]
+
+
+def gruppen_von(fall) -> list[str]:
+    """Gruppen des Testbenutzers, als der dieser Fall fragt (wie bei einer API-Anfrage)."""
+    return list(lade_benutzer()[fall.benutzer]["gruppen"])
 
 
 def main() -> int:
@@ -71,10 +77,15 @@ def main() -> int:
     bewertungen = []
     for fall in faelle:
         if args.nur_suche:
-            b = bewerte_suche(fall, search(fall.frage))
+            b = bewerte_suche(fall, search(fall.frage, gruppen=gruppen_von(fall)))
             print(f"{zeichen(b.quelle_gefunden)} {fall.id}")
         else:
-            a = einfaches_rag(fall.frage) if args.ohne_agent else agent.run(fall.frage)
+            gruppen = gruppen_von(fall)
+            a = (
+                einfaches_rag(fall.frage, gruppen=gruppen)
+                if args.ohne_agent
+                else agent.run(fall.frage, gruppen=gruppen)
+            )
             b = bewerte(fall, a)
             details = []
             if b.fehlende:

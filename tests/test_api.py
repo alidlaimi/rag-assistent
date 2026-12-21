@@ -1,5 +1,6 @@
 """Tests der REST-API – ohne Datenbank, Modell oder Claude."""
 
+import pytest
 from fastapi.testclient import TestClient
 
 from rag_assistent import api
@@ -11,7 +12,15 @@ from rag_assistent.retrieval import Hit
 client = TestClient(api.app)
 
 
-def beispiel_antwort(frage: str) -> Answer:
+@pytest.fixture(autouse=True)
+def angemeldet(testbenutzer):
+    """Diese Tests prüfen die API-Logik, nicht die Anmeldung: immer angemeldet."""
+    client.headers["Authorization"] = f"Bearer {testbenutzer['mitarbeiter']}"
+    yield
+    client.headers.pop("Authorization", None)
+
+
+def beispiel_antwort(frage: str, **kw) -> Answer:
     h1 = Hit(
         1, "zhdk-ro", "Rahmenordnung", "https://x/ro.pdf", 15, "Rekurs 30 Tage", 0.9
     )
@@ -47,7 +56,7 @@ def test_ask_liefert_antwort_mit_quellen(monkeypatch):
 def test_ohne_agent_wird_einfaches_rag_genutzt(monkeypatch):
     aufgerufen = []
     monkeypatch.setattr(
-        api.rag, "answer", lambda f: aufgerufen.append(f) or beispiel_antwort(f)
+        api.rag, "answer", lambda f, **kw: aufgerufen.append(f) or beispiel_antwort(f)
     )
     client.post("/ask", json={"frage": "Rekursfrist?", "agent": False})
     assert aufgerufen == ["Rekursfrist?"]
@@ -58,7 +67,7 @@ def test_zu_kurze_frage_wird_abgelehnt():
 
 
 def test_interner_fehler_gibt_keine_details_preis(monkeypatch):
-    def kaputt(frage):
+    def kaputt(frage, **kw):
         raise RuntimeError("geheimes internes Detail")
 
     monkeypatch.setattr(api.agent, "run", kaputt)
@@ -96,7 +105,7 @@ def test_tagesbudget_stoppt_vor_modellaufruf(monkeypatch):
 
 
 def test_personendaten_werden_gemeldet(monkeypatch):
-    def antwort_mit_pii(frage):
+    def antwort_mit_pii(frage, **kw):
         a = beispiel_antwort(frage)
         a.personendaten = ["E-MAIL"]
         return a

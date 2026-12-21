@@ -8,6 +8,10 @@ from fastapi.testclient import TestClient
 from rag_assistent import agent, api, llm, stub_llm
 from rag_assistent.retrieval import Hit
 
+# Gruppen für Tests der Logik: nur öffentliche Dokumente (Berechtigungen: test_berechtigungen.py)
+ALLE = ["alle"]
+
+
 RO_47 = Hit(
     chunk_id=1,
     source_id="zhdk-ro",
@@ -96,7 +100,7 @@ def test_agent_mit_testmodell_rechnet_frist_mit_echtem_fristenrechner(
         "search",
         lambda frage, quellen=None, **kw: [VRG_11] if quellen else [RO_47],
     )
-    a = agent.run(FRISTFRAGE, heute=date(2026, 3, 10))
+    a = agent.run(FRISTFRAGE, gruppen=ALLE, heute=date(2026, 3, 10))
     # 4.3. + 30 Tage = Karfreitag 3.4.2026 -> Samstag, Ostersonntag, Ostermontag -> Di 7.4.
     assert "Dienstag, 07.04.2026" in a.antwort
     assert [w.name for w in a.werkzeuge] == ["frist_berechnen"]

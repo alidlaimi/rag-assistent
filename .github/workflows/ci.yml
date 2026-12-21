@@ -16,8 +16,29 @@ jobs:
   tests:
     name: Tests
     runs-on: ubuntu-latest
+    # Datenbank für tests/test_berechtigungen.py: Ob der Gruppenfilter in der SQL-Abfrage
+    # wirkt, lässt sich nur gegen ein echtes PostgreSQL mit pgvector prüfen.
+    services:
+      db:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: rag
+          POSTGRES_PASSWORD: ci-nur-fuer-tests   # Wegwerf-Datenbank, existiert nur in diesem Lauf
+          POSTGRES_DB: rag
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rag"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     env:
       PROTOKOLL_SALT: ci-test-salt   # Testwert; echte Geheimnisse gibt es in der CI nicht
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: rag
+      POSTGRES_PASSWORD: ci-nur-fuer-tests
+      POSTGRES_DB: rag
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
@@ -28,7 +49,13 @@ jobs:
         run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - name: Projekt installieren
         run: pip install -e ".[dev]"
-      - name: Tests
+      # Embedding-Modell (rund 470 MB) für die Berechtigungstests, nur beim ersten Lauf laden
+      - name: Embedding-Modell aus dem Cache
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/huggingface
+          key: hf-multilingual-e5-small-v1
+      - name: Tests (inkl. Berechtigungen gegen die Datenbank)
         run: pytest -q
 
   geheimnisse:

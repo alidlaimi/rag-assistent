@@ -2,6 +2,47 @@
 
 [![CI](https://github.com/alidlaimi/rag-assistent/actions/workflows/ci.yml/badge.svg)](https://github.com/alidlaimi/rag-assistent/actions/workflows/ci.yml)
 
+## On-Premises-Betrieb mit Berechtigungen
+
+> **Zwei Personen stellen dieselbe Frage und bekommen unterschiedliche Antworten, weil die eine
+> ein Dokument nicht sehen darf. Kein Text verlässt dabei das eigene Netz, und Tests beweisen beides.**
+
+| Kennzahl | Wert |
+|---|---|
+| Berechtigungstests | **28 grün**: 15 über die API und 11 über MCP gegen eine echte Datenbank, 2 im Browser – inkl. Prompt-Injection und manipulierter Anfrage |
+| Testset | lokal (qwen3:8b) **25/32** · Claude Sonnet 30/30 ([Vergleich](eval/vergleich_claude_lokal.md)) |
+| Antwortzeit (Median) | lokal **4.0 s** · Claude 6.4 s |
+| Kosten pro Antwort | lokal **CHF 0** · Claude ≈ 2.3 US-Cent |
+| Verbindungen ins Internet | **0** – offen sind nur Datenbank und lokales Modell; belegt mit 13 echten Verbindungsversuchen im laufenden Cluster ([`pruefe_abschottung.ps1`](scripts/pruefe_abschottung.ps1)) |
+
+<img src="docs/screenshots/07_vergleich.png" alt="Dieselbe Frage, zwei Benutzer: Studentin ohne Angaben, Mitarbeiter mit Betrag und Quelle" width="760">
+
+<img src="docs/screenshots/08_argocd.png" alt="Argo CD: Synced und Healthy" width="300"> <img src="docs/screenshots/09_abschottung.png" alt="Abschottung im Cluster geprüft" width="480">
+
+**Drei Entscheide, die ich bewusst so getroffen habe**
+
+1. **Berechtigungen im Code statt im Prompt** ([ADR 001](docs/adr/001-berechtigungen-in-der-datenbankabfrage.md)) – ein Sprachmodell kann man überreden, eine SQL-Bedingung nicht. Gesperrter Text erreicht das Modell gar nicht erst.
+2. **Filter vor dem Ranking** ([ADR 002](docs/adr/002-filter-vor-dem-ranking.md)) – gesperrte Abschnitte nehmen weder an Vektor- und Volltextsuche noch an Fusion und Schwelle teil. Sonst verriete schon die Reihenfolge, dass es sie gibt.
+3. **GitOps mit Default-Deny-Egress** ([ADR 003](docs/adr/003-gitops-mit-argo-cd.md)) – Argo CD holt den Zustand aus Git, NetworkPolicies sperren zuerst alles und erlauben nur Nötiges. Die CI prüft jedes Manifest darauf, bevor es in den Cluster kommt.
+
+**Ehrliche Grenzen**
+
+- Testbenutzer mit Token statt SSO; Gruppen aus einer Datei statt aus SharePoint.
+- Das lokale Modell ist schwächer: Von Hand geprüft nennen 3 von 32 Antworten eine falsche Zahl oder ein falsches Datum – einmal, weil es den Fristenrechner nicht aufrief und selbst rechnete. Die Quelle bleibt deshalb immer verlinkt.
+- Die Grafikkarte liess sich unter WSL2 nicht ohne privilegierten Pod in den Cluster bringen. Ollama läuft daneben, mit genau einer freigegebenen Verbindung ([ADR 004](docs/adr/004-ollama-neben-dem-cluster.md)).
+
+**Nächste Schritte für den echten Betrieb**
+
+1. Anmeldung über Entra ID (OIDC) – API und MCP-Server prüfen dann dessen Tokens statt der Testbenutzer.
+2. Gruppen und Dokumentrechte über die Microsoft Graph API aus SharePoint synchronisieren.
+3. Rechteänderungen regelmässig nachführen (Delta-Abfragen; nur die Gruppenspalte aktualisieren).
+4. Monitoring pro Agent (AgentOps): welcher Agent ruft über MCP was auf, für welchen Benutzer.
+
+**Gerne zeige ich das in einer Live-Demo in 15 Minuten** – Vergleichsansicht, MCP Inspector,
+Abschottungstest im Cluster und eine Änderung über Git, die Argo CD ausrollt.
+
+---
+
 Beantwortet Fragen zu Reglementen, Weisungen und Merkblättern der Zürcher Hochschule der Künste
 (ZHdK) und des Kantons Zürich – **immer mit Quellenangabe** (Dokument und Seite). Ein Agent
 übernimmt mehrstufige Abläufe: Er berechnet Fristen nach § 11 VRG inklusive Zürcher Feiertage und
@@ -9,8 +50,8 @@ entwirft kurze Gesuche. Steht etwas nicht in den Dokumenten, sagt der Assistent 
 
 | | |
 |---|---|
-| **Testset** | 30/30 bestanden, 0 Halluzinationen ([Bericht](eval/bericht.md)) |
-| **Tests** | 105 Unit- und Integrationstests, 8 E2E-Tests mit Playwright gegen die Chat-Oberfläche – bei jedem Push, ohne API-Kosten ([Teststrategie](#teststrategie)) |
+| **Testset** | mit Claude 30/30 bestanden, 0 Halluzinationen ([Bericht](eval/bericht.md)); lokal 25/32 ([Vergleich](eval/vergleich_claude_lokal.md)) |
+| **Tests** | 170 Unit-, Integrations- und Berechtigungstests, 10 E2E-Tests mit Playwright, Richtlinien-Prüfung der Kubernetes-Manifeste – bei jedem Push, ohne API-Kosten ([Teststrategie](#teststrategie)) |
 | **Kosten** | ≈ 2.3 US-Cent pro Antwort; Fragen ausserhalb der Dokumente kosten nichts |
 | **Datenschutz** | Personendaten werden vor dem Modellaufruf entfernt; Fragen nie im Klartext protokolliert |
 | **Betrieb** | Container (API, Chat, PostgreSQL/pgvector), CI/CD mit Unit-, Integrations- und E2E-Tests, Geheimnis-Prüfung und Images auf ghcr.io |
@@ -19,7 +60,7 @@ entwirft kurze Gesuche. Steht etwas nicht in den Dokumenten, sagt der Assistent 
 
 ## Inhalt
 
-[Demo in 5 Minuten](#demo-in-5-minuten) · [Architektur](#architektur) ·
+[On-Premises-Betrieb](#on-premises-betrieb-mit-berechtigungen) · [Demo in 5 Minuten](#demo-in-5-minuten) · [Architektur](#architektur) ·
 [Komponenten](#komponenten) · [Leitplanken](#leitplanken) · [Monitoring](#monitoring) ·
 [Teststrategie](#teststrategie) · [Testergebnisse](#testergebnisse) · [Betrieb und CI/CD](#betrieb-und-cicd) ·
 [Installation](#installation) · [Datenquellen](#datenquellen) ·
@@ -398,13 +439,13 @@ klassifiziert und enthält Kontaktdaten einer Mitarbeiterin.
 
 **Grenzen**
 
-- Kleiner Dokumentbestand (12 Dokumente); Stand der Dokumente wird nicht automatisch überwacht.
+- Kleiner Dokumentbestand (14 öffentliche und 2 erfundene interne Dokumente); Stand der Dokumente wird nicht automatisch überwacht.
 - Personendaten-Filter regelbasiert: freie Personennamen und Postleitzahl + Ort werden nicht erkannt.
 - Fristenrechner: nur Tage und Wochen nach § 11 VRG; keine Monatsfristen, keine lokalen Feiertage, kein Fristenstillstand.
-- Keine Anmeldung oder Rollen; Rate-Limit gilt pro API-Prozess.
+- Anmeldung nur mit Testbenutzern (Token), kein SSO; Rate-Limit gilt pro API-Prozess.
 - Antwortzeit mit Agent 5–20 Sekunden; Antworten werden nicht gestreamt.
 - E2E-Tests im Testmodus prüfen das System um das Modell, nicht die Antwortqualität; der Lauf gegen das echte Modell wird von Hand gestartet. Der Testbestand umfasst nur 5 Seiten aus 3 Dokumenten.
-- Das Sprachmodell läuft bei Anthropic (USA): Personendaten werden zwar vorher entfernt, die Dokumentauszüge verlassen aber die Schweiz.
+- Mit `LLM_ANBIETER=claude` läuft das Sprachmodell bei Anthropic (USA): Personendaten werden vorher entfernt, die Dokumentauszüge verlassen aber die Schweiz. Im Modus `lokal` verlässt kein Text den Rechner (siehe oben).
 
 **Nächste Schritte**
 
@@ -412,14 +453,15 @@ klassifiziert und enthält Kontaktdaten einer Mitarbeiterin.
 2. Reranker (Cross-Encoder) nach der hybriden Suche, um die Trefferquote der reinen Suche zu erhöhen.
 3. Testset mit Fachpersonen der Verwaltung erweitern; ergänzend Bewertung durch ein zweites Modell.
 4. Quellen automatisch auf neue Versionen prüfen (Prüfsumme und Stand im Download-Skript, regelmässig in der CI).
-5. Betrieb mit Anmeldung (SSO) und auf Infrastruktur in der Schweiz; Prüfung eines in der Schweiz oder lokal betriebenen Sprachmodells.
+5. Anmeldung über Entra ID und Rechte aus SharePoint – siehe [On-Premises-Betrieb](#on-premises-betrieb-mit-berechtigungen).
 6. Antworten streamen, damit die erste Zeile nach etwa einer Sekunde erscheint.
 7. Testresultate aus der Pipeline automatisch nach Qase übertragen (`qase-pytest`, API-Token als Secret).
 
 ## Entwicklung
 
 Entstanden in zehn Meilensteinen, je mit eigenem Commit; danach in fünf weiteren Meilensteinen
-um E2E-Tests, CI-Integration und Testmanagement erweitert. Entwickelt mit Unterstützung von
+um E2E-Tests, CI-Integration und Testmanagement erweitert, zuletzt in acht Meilensteinen zum
+On-Premises-Betrieb mit Berechtigungen (lokales Modell, Berechtigungen, React, Kubernetes, CI, MCP). Entwickelt mit Unterstützung von
 Claude Code; die Arbeitsregeln dafür stehen in [`CLAUDE.md`](CLAUDE.md).
 
 ## Lizenz

@@ -1,0 +1,36 @@
+/* Bewusst schlicht: ein Stylesheet, kein UI-Framework. */
+:root {
+  font-family: system-ui, "Segoe UI", sans-serif;
+  color: #1d2433;
+  background: #f5f6f8;
+  line-height: 1.5;
+}
+body { margin: 0; }
+main { max-width: 1200px; margin: 0 auto; padding: 1.5rem; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+h1 { font-size: 1.6rem; margin: 0.5rem 0; }
+h2 { font-size: 1.15rem; margin: 0 0 0.75rem; }
+nav button { margin-left: 0.5rem; }
+button { font: inherit; padding: 0.45rem 1rem; border: 1px solid #c3c8d1; border-radius: 6px; background: white; cursor: pointer; }
+button.aktiv, form button { background: #1f4e8c; color: white; border-color: #1f4e8c; }
+button:disabled { opacity: 0.6; cursor: wait; }
+.erklaerung { color: #4a5263; }
+.eingabe { display: flex; gap: 0.5rem; align-items: center; margin: 1rem 0; }
+.eingabe label { font-weight: 600; }
+.eingabe input { flex: 1; font: inherit; padding: 0.45rem 0.6rem; border: 1px solid #c3c8d1; border-radius: 6px; }
+.spalten { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+@media (max-width: 800px) { .spalten { grid-template-columns: 1fr; } }
+.spalte, .eintrag { background: white; border: 1px solid #dde1e7; border-radius: 8px; padding: 1rem; }
+.eintrag { margin-bottom: 1rem; }
+.frage { font-weight: 600; }
+.text { white-space: pre-wrap; margin-top: 0; }
+.hinweis { background: #eef4ff; border-left: 4px solid #1f4e8c; padding: 0.5rem 0.75rem; }
+.fehler { color: #a11d1d; }
+.laedt { color: #4a5263; font-style: italic; }
+.quellen ul { padding-left: 1rem; }
+.auszug { color: #5b6475; font-size: 0.85rem; }
+.fuss { color: #6b7385; font-size: 0.85rem; margin-bottom: 0; }
+pre { white-space: pre-wrap; background: #f5f6f8; padding: 0.5rem; border-radius: 6px; }
+.anmeldung { display: flex; gap: 0.5rem; align-items: center; margin: 1rem 0; }
+.anmeldung select { font: inherit; padding: 0.3rem; }
+footer { margin-top: 2rem; color: #6b7385; font-size: 0.85rem; }

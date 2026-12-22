@@ -1,0 +1,17 @@
+# Konfiguration der Geheimnis-Prüfung (gitleaks, Job "Geheimnis-Prüfung" in ci.yml).
+title = "rag-assistent"
+
+[extend]
+useDefault = true  # alle Standardregeln bleiben aktiv
+
+# Einzige Ausnahme: die SHA-256-Prüfsummen der Testbenutzer in data/benutzer.yaml.
+# Eine Prüfsumme ist kein Geheimnis – aus ihr lässt sich das Token nicht zurückrechnen,
+# deshalb darf sie ins Repository. gitleaks erkennt sie wegen "token" und der hohen
+# Zufälligkeit trotzdem als möglichen Schlüssel.
+# Bewusst eng: nur genau "token_sha256:" mit 64 Hex-Zeichen. Ein echtes Token aus
+# scripts/testbenutzer_tokens.py hat ein anderes Format und würde weiterhin gemeldet.
+# tests/test_benutzer.py prüft, dass in der Datei nur solche Prüfsummen stehen.
+[allowlist]
+description = "SHA-256-Prüfsummen der Testbenutzer (keine Tokens)"
+regexTarget = "line"
+regexes = ['''token_sha256: [0-9a-f]{64}''']

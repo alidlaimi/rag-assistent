@@ -13,7 +13,7 @@ from pgvector.psycopg import register_vector
 
 from rag_assistent.db import get_connection, init_schema
 from rag_assistent.einlesen import speichere_dokument
-from rag_assistent.pdf_reader import read_pdf
+from rag_assistent.pdf_reader import read_document
 from rag_assistent.sources import load_sources
 
 
@@ -39,7 +39,7 @@ def main() -> int:
                 print(f"FEHLT   {src.id}: zuerst scripts/download_docs.py ausführen")
                 continue
 
-            pages = read_pdf(src.pfad)
+            pages = read_document(src.pfad)
             anzahl = speichere_dokument(
                 conn,
                 source_id=src.id,
@@ -47,13 +47,17 @@ def main() -> int:
                 herausgeber=src.herausgeber,
                 stand=src.stand,
                 url=src.url,
+                gruppen=src.gruppen_liste,
                 pages=pages,
             )
             if not anzahl:
                 print(f"LEER    {src.id}: kein Text gefunden")
                 continue
             total_chunks += anzahl
-            print(f"OK      {src.id:<24} {len(pages):>3} Seiten -> {anzahl:>4} Chunks")
+            print(
+                f"OK      {src.id:<24} {len(pages):>3} Seiten -> {anzahl:>4} Chunks"
+                f"  [{', '.join(src.gruppen_liste)}]"
+            )
 
         docs, chunks_db = conn.execute(
             "SELECT (SELECT count(*) FROM documents), (SELECT count(*) FROM chunks)"

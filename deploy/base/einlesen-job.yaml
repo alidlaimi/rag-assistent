@@ -1,0 +1,54 @@
+# Dokumente einlesen: Chunks, Embeddings, Gruppen -> Datenbank. Idempotent.
+# Argo CD startet den Job nach jedem erfolgreichen Abgleich neu (PostSync-Hook).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: einlesen
+  labels: { app: einlesen }
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 6   # bei einem Start ohne Argo CD: warten, bis die Datenbank bereit ist
+  template:
+    metadata:
+      labels: { app: einlesen }
+    spec:
+      restartPolicy: OnFailure
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: einlesen
+          image: rag-api
+          command: [python, scripts/ingest.py]
+          env:
+            - { name: POSTGRES_HOST, value: postgres }
+            - { name: POSTGRES_PORT, value: "5432" }
+            - { name: POSTGRES_USER, value: rag }
+            - { name: POSTGRES_DB, value: rag }
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: rag-geheimnisse, key: POSTGRES_PASSWORD }
+            - { name: HF_HUB_OFFLINE, value: "1" }
+            - { name: TRANSFORMERS_OFFLINE, value: "1" }
+            # PyTorch sieht sonst alle Kerne des Rechners (z.B. 22) und startet so viele
+            # Threads – bei einer CPU-Grenze von 4 Kernen bremsen sie sich gegenseitig aus.
+            - { name: OMP_NUM_THREADS, value: "4" }
+            - { name: MKL_NUM_THREADS, value: "4" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 500m, memory: 768Mi }
+            limits: { cpu: "4", memory: 2Gi }   # Embeddings für ~800 Abschnitte: rechenintensiv
+          volumeMounts:
+            - { name: dokumente, mountPath: /app/data/raw, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: dokumente
+          persistentVolumeClaim: { claimName: dokumente, readOnly: true }
+        - { name: tmp, emptyDir: {} }

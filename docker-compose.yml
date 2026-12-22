@@ -22,6 +22,28 @@ services:
       timeout: 3s
       retries: 10
 
+  # Lokales Sprachmodell (ab M1). Start: docker compose up -d ollama
+  # Modell einmalig laden: docker compose exec ollama ollama pull qwen3:8b
+  ollama:
+    profiles: ["lokal"]
+    image: ollama/ollama:latest   # Version wird in M4 festgeschrieben, sobald sie erprobt ist
+    container_name: rag-ollama
+    ports:
+      - "127.0.0.1:11434:11434"    # nur vom eigenen Rechner erreichbar, nicht aus dem Netz
+    volumes:
+      # Das Modell (ca. 5 GB) wird nur einmal geladen und überlebt Neustarts
+      - ollama:/root/.ollama
+    environment:
+      OLLAMA_KEEP_ALIVE: "30m"     # Modell bleibt 30 Minuten im Grafikspeicher geladen
+    deploy:
+      resources:
+        reservations:
+          devices:
+            # Grafikkarte über WSL2 durchreichen; ohne sie wäre das Modell rund 5x langsamer
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
   api:
     profiles: ["app"]
     build: .
@@ -54,3 +76,4 @@ services:
 
 volumes:
   pgdata:
+  ollama:

@@ -73,13 +73,14 @@ def extract_citations(text: str) -> list[int]:
     return seen
 
 
-def answer(frage: str) -> Answer:
+def answer(frage: str, *, gruppen: list[str]) -> Answer:
+    """Einfaches RAG ohne Werkzeuge. `gruppen`: Gruppen der angemeldeten Person."""
     start = time.perf_counter()
     original = frage
     frage, personendaten = maskiere(
         frage
     )  # Leitplanke: keine Personendaten an das Modell
-    hits = search(frage)
+    hits = search(frage, gruppen=gruppen)
 
     # Leitplanke: Ist selbst der beste Treffer der Bedeutung nach zu weit weg, betrifft die
     # Frage die Dokumente nicht. Dann wird das Modell gar nicht gefragt – keine erfundene

@@ -6,6 +6,10 @@ from types import SimpleNamespace
 from rag_assistent import agent
 from rag_assistent.retrieval import Hit
 
+# Gruppen für Tests der Logik: nur öffentliche Dokumente (Berechtigungen: test_berechtigungen.py)
+ALLE = ["alle"]
+
+
 
 def hit(nr: int, score: float = 0.9) -> Hit:
     return Hit(
@@ -59,7 +63,7 @@ def test_fristfrage_ruft_fristenrechner_auf(monkeypatch):
         lambda system, messages, **kw: gesendet.append(list(messages)) or next(skript),
     )
 
-    a = agent.run("Frist?", heute=date(2026, 3, 10))
+    a = agent.run("Frist?", gruppen=ALLE, heute=date(2026, 3, 10))
     assert [w.name for w in a.werkzeuge] == ["frist_berechnen"]
     assert "07.04.2026" in a.werkzeuge[0].ergebnis
     assert a.input_tokens == 200 and a.output_tokens == 20
@@ -83,7 +87,7 @@ def test_weitere_suche_nummeriert_fortlaufend(monkeypatch):
     monkeypatch.setattr(
         agent.llm, "create", lambda system, messages, **kw: next(skript)
     )
-    a = agent.run("Urlaub?")
+    a = agent.run("Urlaub?", gruppen=ALLE)
     assert (
         "[2] Dokument 2" in a.werkzeuge[0].ergebnis
     )  # Duplikat [1] wird nicht wiederholt
@@ -107,7 +111,7 @@ def test_werkzeugfehler_wird_zurueckgemeldet(monkeypatch):
     monkeypatch.setattr(
         agent.llm, "create", lambda system, messages, **kw: next(skript)
     )
-    a = agent.run("Frist?")
+    a = agent.run("Frist?", gruppen=ALLE)
     assert a.werkzeuge[0].fehler is True
 
 
@@ -129,7 +133,7 @@ def test_gesuch_wird_separat_zurueckgegeben(monkeypatch):
     monkeypatch.setattr(
         agent.llm, "create", lambda system, messages, **kw: next(skript)
     )
-    a = agent.run("Gesuch Urlaub")
+    a = agent.run("Gesuch Urlaub", gruppen=ALLE)
     assert a.entwurf and "Rechtsgrundlage: RO § 33" in a.entwurf
 
 
@@ -138,7 +142,7 @@ def test_fremde_frage_ohne_modellaufruf(monkeypatch):
     monkeypatch.setattr(
         agent.llm, "create", lambda *a, **k: (_ for _ in ()).throw(AssertionError)
     )
-    assert agent.run("Wetter?").gefunden is False
+    assert agent.run("Wetter?", gruppen=ALLE).gefunden is False
 
 
 def test_letzter_schritt_erzwingt_antwort_ohne_werkzeug(monkeypatch):
@@ -154,7 +158,7 @@ def test_letzter_schritt_erzwingt_antwort_ohne_werkzeug(monkeypatch):
         )
 
     monkeypatch.setattr(agent.llm, "create", fake)
-    a = agent.run("Frage", max_schritte=3)
+    a = agent.run("Frage", gruppen=ALLE, max_schritte=3)
     assert choices[-1] == {"type": "none"} and a.antwort == "Abschluss."
 
 
@@ -172,7 +176,8 @@ def test_personendaten_erreichen_das_modell_nie(monkeypatch):
         ),
     )
     a = agent.run(
-        "Ich heisse Max Muster, max@example.com, AHV 756.1234.5678.97. Wie lange Urlaub?"
+        "Ich heisse Max Muster, max@example.com, AHV 756.1234.5678.97. Wie lange Urlaub?",
+        gruppen=ALLE,
     )
     alles = " ".join(gesucht + gesendet)
     for wert in ("Muster", "max@example.com", "756.1234"):
@@ -195,7 +200,7 @@ def test_fristenrechner_liefert_zitierbare_rechtsgrundlage(monkeypatch):
     )
     suchen = []
 
-    def suche(frage, quellen=None):
+    def suche(frage, gruppen, quellen=None):
         suchen.append((frage, quellen))
         return [hit(1)] if len(suchen) == 1 else [vrg]
 
@@ -215,7 +220,7 @@ def test_fristenrechner_liefert_zitierbare_rechtsgrundlage(monkeypatch):
     monkeypatch.setattr(
         agent.llm, "create", lambda system, messages, **kw: next(skript)
     )
-    a = agent.run("Frist?")
+    a = agent.run("Frist?", gruppen=ALLE)
     assert suchen[1] == (
         agent.FRISTREGEL_SUCHE,
         ["zh-vrg"],
@@ -255,9 +260,9 @@ def test_nur_fristregel_suche_ist_auf_vrg_gefiltert(monkeypatch):
     monkeypatch.setattr(
         agent.llm, "create", lambda system, messages, **kw: next(skript)
     )
-    agent.run("Bis wann kann ich rekurrieren?")
+    agent.run("Bis wann kann ich rekurrieren?", gruppen=ALLE)
 
     fristregel = [kw for frage, kw in aufrufe if frage == agent.FRISTREGEL_SUCHE]
     werkzeugsuche = [kw for frage, kw in aufrufe if frage == "Rekursfrist Tage"]
-    assert fristregel == [{"quellen": ["zh-vrg"]}]
+    assert fristregel == [{"gruppen": ALLE, "quellen": ["zh-vrg"]}]
     assert len(werkzeugsuche) == 1 and werkzeugsuche[0].get("quellen") is None

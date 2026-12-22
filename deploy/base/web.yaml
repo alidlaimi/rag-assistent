@@ -1,0 +1,62 @@
+# React-Oberfläche mit nginx als Token-Vermittler (web/nginx.conf.template).
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  labels: { app: web }
+spec:
+  selector: { app: web }
+  ports:
+    - { name: http, port: 8080, targetPort: 8080 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  labels: { app: web }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: web }
+  template:
+    metadata:
+      labels: { app: web }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101        # Benutzer "nginx" im Image nginx-unprivileged
+        runAsGroup: 101
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: web
+          image: rag-web
+          env:
+            - { name: API_ADRESSE, value: "http://api:8000" }
+            - name: TOKEN_STUDENTIN
+              valueFrom:
+                secretKeyRef: { name: rag-geheimnisse, key: TOKEN_STUDENTIN }
+            - name: TOKEN_MITARBEITER
+              valueFrom:
+                secretKeyRef: { name: rag-geheimnisse, key: TOKEN_MITARBEITER }
+          ports:
+            - containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 50m, memory: 32Mi }
+            limits: { cpu: 500m, memory: 128Mi }
+          readinessProbe:
+            httpGet: { path: /health, port: 8080 }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 8080 }
+            periodSeconds: 20
+          volumeMounts:
+            # nginx schreibt die fertige Konfiguration und Zwischendateien – nur hier
+            - { name: konfiguration, mountPath: /etc/nginx/conf.d }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: konfiguration, emptyDir: {} }
+        - { name: tmp, emptyDir: {} }

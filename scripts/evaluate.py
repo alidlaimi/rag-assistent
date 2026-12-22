@@ -17,6 +17,7 @@ from dataclasses import asdict
 from datetime import datetime
 
 from rag_assistent import agent
+from rag_assistent.benutzer import lade as lade_benutzer
 from rag_assistent.config import (
     CHUNK_MAX_ZEICHEN,
     CHUNK_UEBERLAPPUNG,
@@ -42,6 +43,11 @@ def zeichen(wert) -> str:
     return {True: "✓", False: "✗", None: "·"}[wert]
 
 
+def gruppen_von(fall) -> list[str]:
+    """Gruppen des Testbenutzers, als der dieser Fall fragt (wie bei einer API-Anfrage)."""
+    return list(lade_benutzer()[fall.benutzer]["gruppen"])
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--nur-suche", action="store_true")
@@ -65,16 +71,21 @@ def main() -> int:
         else ("einfaches RAG" if args.ohne_agent else "Agent")
     )
     print(
-        f"Testset: {len(faelle)} Fälle · Modus: {modus} · Modell: {get_settings().claude_model}\n"
+        f"Testset: {len(faelle)} Fälle · Modus: {modus} · Modell: {get_settings().modell()}\n"
     )
 
     bewertungen = []
     for fall in faelle:
         if args.nur_suche:
-            b = bewerte_suche(fall, search(fall.frage))
+            b = bewerte_suche(fall, search(fall.frage, gruppen=gruppen_von(fall)))
             print(f"{zeichen(b.quelle_gefunden)} {fall.id}")
         else:
-            a = einfaches_rag(fall.frage) if args.ohne_agent else agent.run(fall.frage)
+            gruppen = gruppen_von(fall)
+            a = (
+                einfaches_rag(fall.frage, gruppen=gruppen)
+                if args.ohne_agent
+                else agent.run(fall.frage, gruppen=gruppen)
+            )
             b = bewerte(fall, a)
             details = []
             if b.fehlende:
@@ -106,7 +117,7 @@ def main() -> int:
         "zeitpunkt": zeit.isoformat(timespec="seconds"),
         "modus": modus,
         "label": args.label,
-        "modell": None if args.nur_suche else get_settings().claude_model,
+        "modell": None if args.nur_suche else get_settings().modell(),
         "top_k": TOP_K,
         "chunking": f"{CHUNK_MAX_ZEICHEN}/{CHUNK_UEBERLAPPUNG}",
         "anzahl_faelle": len(faelle),

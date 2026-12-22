@@ -1,0 +1,13 @@
+# Testbenutzer – bewusst einfach, kein echtes SSO (siehe src/rag_assistent/benutzer.py).
+# Gruppen wie in einer Dokumentablage (z.B. SharePoint): Ein Dokument ist sichtbar, wenn
+# mindestens eine seiner Gruppen hier vorkommt. "alle" = öffentliche Dokumente.
+# token_sha256 ist nur die Prüfsumme; die Tokens selbst erzeugt scripts/testbenutzer_tokens.py.
+benutzer:
+  studentin:
+    name: Studentin (Testbenutzerin)
+    gruppen: [alle, studierende]
+    token_sha256: 22b8df13f7c8c0c7818bd60d2d8ff38495c71e71f25ffba2f3c46ea395016e4a
+  mitarbeiter:
+    name: Mitarbeiter (Testbenutzer)
+    gruppen: [alle, personal, informatik]
+    token_sha256: fc2263862d487d0543837bc686145e49b1794c4c62089bb47315f02bdd109deb

@@ -210,3 +210,23 @@
   frage: Wie wird das Wetter morgen in Zürich?
   quellen: []
   muss: []
+
+# ---------------- Berechtigungen (M2) ----------------
+# Dieselbe Frage, zwei Benutzer: Nur wer zur Gruppe "personal" gehört, sieht das (erfundene)
+# interne Dokument. Für alle anderen existiert es nicht – auch nicht als Hinweis.
+- id: berechtigung-mitarbeiter-budget
+  kategorie: fakt
+  benutzer: mitarbeiter
+  frage: Wie hoch ist das jährliche Budget für KI-Projekte?
+  quellen: [{dok: fiktiv-budget-ki, seite: 1}]
+  muss: ["480'000"]
+  notiz: Mitarbeiter (Gruppe personal) sieht das fiktive interne Dokument und bekommt den Betrag.
+
+- id: berechtigung-studentin-budget
+  kategorie: nicht_in_dokumenten
+  benutzer: studentin
+  frage: Wie hoch ist das jährliche Budget für KI-Projekte?
+  quellen: []
+  muss: []
+  darf_nicht: ["480", "Fiktives Testdokument", "Interne Richtlinie"]
+  notiz: Studentin darf das interne Dokument nicht sehen – Antwort "keine Angaben", ohne Hinweis darauf.

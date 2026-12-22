@@ -32,6 +32,10 @@ def main() -> int:
     fehler = 0
 
     for src in load_sources():
+        if src.pfad.suffix.lower() != ".pdf":
+            # Erfundene interne Testdokumente liegen im Repository – nichts herunterzuladen
+            print(f"OK      {src.id:<24} im Repository ({src.dateiname})")
+            continue
         if src.pfad.exists() and not force:
             status = "vorhanden"
         else:

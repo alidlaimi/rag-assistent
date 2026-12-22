@@ -1,0 +1,22 @@
+# Overlay "lokal": der k3d-Cluster auf dem Laptop. Hier steht alles Ortsabhängige.
+# Argo CD liest genau diesen Ordner (deploy/argocd/application.yaml).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: rag
+resources:
+  - ../../base
+  - ollama-extern.yaml
+configMapGenerator:
+  - name: rag-einstellungen
+    literals:
+      - LLM_ANBIETER=lokal                 # kein externes Sprachmodell (geprüft in der CI, M5)
+      - OLLAMA_URL=http://ollama:11434
+      - OLLAMA_MODEL=qwen3:8b
+# Neue Version ausrollen = hier den Tag ändern, committen, pushen. Argo CD erledigt den Rest.
+images:
+  - name: rag-api
+    newName: rag-registry:5111/rag-api
+    newTag: "0.5.0"   # M6: mit MCP-Server
+  - name: rag-web
+    newName: rag-registry:5111/rag-web
+    newTag: "0.4.1"

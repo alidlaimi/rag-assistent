@@ -160,16 +160,22 @@ class Werkzeugaufruf:
 
 
 class _Lauf:
-    """Zustand eines Agentenlaufs: gesammelte Auszüge (global nummeriert) und Entwurf."""
+    """Zustand eines Agentenlaufs: gesammelte Auszüge (global nummeriert) und Entwurf.
 
-    def __init__(self, hits: list[Hit]):
+    Die Gruppen der angemeldeten Person stecken im Lauf, nicht in den Werkzeug-Eingaben:
+    Das Modell kann sie weder sehen noch ändern. Jede Suche – auch jede, die das Modell
+    über das Werkzeug dokumente_durchsuchen auslöst – läuft mit genau diesen Gruppen.
+    """
+
+    def __init__(self, hits: list[Hit], gruppen: list[str]):
         self.hits: list[Hit] = list(hits)
+        self.gruppen = list(gruppen)
         self.entwurf: str | None = None
 
     def suchen(self, suchbegriff: str, quellen: list[str] | None = None) -> str:
         neu = [
             h
-            for h in search(suchbegriff, quellen=quellen)
+            for h in search(suchbegriff, gruppen=self.gruppen, quellen=quellen)
             if h.chunk_id not in {x.chunk_id for x in self.hits}
         ]
         if not neu:
@@ -202,15 +208,20 @@ class _Lauf:
 
 
 def run(
-    frage: str, heute: date | None = None, max_schritte: int = MAX_SCHRITTE
+    frage: str,
+    *,
+    gruppen: list[str],
+    heute: date | None = None,
+    max_schritte: int = MAX_SCHRITTE,
 ) -> Answer:
+    """Beantwortet eine Frage mit Werkzeugen. `gruppen`: Gruppen der angemeldeten Person."""
     start = time.perf_counter()
     heute = heute or date.today()
     original = frage
     frage, personendaten = maskiere(
         frage
     )  # Leitplanke: keine Personendaten an das Modell
-    hits = search(frage)
+    hits = search(frage, gruppen=gruppen)
 
     # Leitplanke wie beim einfachen RAG: fremde Fragen kosten nichts.
     if not hits or max(h.score for h in hits) < MIN_SCORE:
@@ -222,7 +233,7 @@ def run(
             personendaten=personendaten,
         )
 
-    lauf = _Lauf(hits)
+    lauf = _Lauf(hits, gruppen)
     messages: list = [
         {"role": "user", "content": f"{build_context(hits)}\n\nFrage: {frage}"}
     ]

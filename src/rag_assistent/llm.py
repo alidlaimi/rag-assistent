@@ -1,11 +1,15 @@
-"""Zugriff auf das Sprachmodell (Anthropic Claude)."""
+"""Zugriff auf das Sprachmodell – die einzige Stelle, an der der Anbieter gewechselt wird.
+
+LLM_ANBIETER=claude (Anthropic), lokal (Ollama, ollama_llm.py) oder stub (stub_llm.py).
+Alle drei liefern Antworten im selben Format; der Rest der Anwendung merkt keinen Unterschied.
+"""
 
 from dataclasses import dataclass
 
 import anthropic
 
-from rag_assistent import stub_llm
-from rag_assistent.config import get_settings, testmodus
+from rag_assistent import ollama_llm, stub_llm
+from rag_assistent.config import get_settings, llm_anbieter
 
 
 @dataclass(frozen=True)
@@ -41,10 +45,14 @@ def create(
     max_tokens: int = 2048,
 ):
     """Roher Modellaufruf – für die Agent-Schleife, die die Antwortblöcke selbst auswertet."""
-    if testmodus():
-        # Einzige Stelle, an der der Testmodus eingreift: Alles davor (Personendaten-Filter,
-        # Suche) und danach (Werkzeuge, Zitatprüfung, Protokoll) läuft unverändert.
+    # Einzige Stelle, an der der Anbieter gewechselt wird: Alles davor (Personendaten-Filter,
+    # Suche) und danach (Werkzeuge, Zitatprüfung, Protokoll) läuft unverändert.
+    anbieter = llm_anbieter()
+    if anbieter == "stub":
         return stub_llm.create(system, messages, tools, tool_choice, max_tokens)
+    if anbieter == "lokal":
+        # Kein Anthropic-Client wird erzeugt: Im Modus "lokal" gibt es keinen Weg nach aussen.
+        return ollama_llm.create(system, messages, tools, tool_choice, max_tokens)
     kwargs = {"tools": tools} if tools else {}
     if tool_choice:
         kwargs["tool_choice"] = tool_choice

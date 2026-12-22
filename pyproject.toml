@@ -22,6 +22,7 @@ dependencies = [
   "streamlit>=1.40",
   "requests>=2.31",
   "pyyaml>=6.0",
+  "mcp>=2.3",  # MCP-Server (M6)
 ]
 
 [project.optional-dependencies]
@@ -33,7 +34,8 @@ e2e = ["pytest-playwright>=0.7"]
 where = ["src"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+# deploy/tests: Richtlinien für die Kubernetes-Manifeste (M5), brauchen nur PyYAML
+testpaths = ["tests", "deploy/tests"]
 # E2E-Tests brauchen Browser und laufende Server: Ein normales `pytest` lässt sie aus,
 # `pytest -m e2e` führt nur sie aus (das letzte -m auf der Kommandozeile gilt).
 addopts = "-m 'not e2e'"

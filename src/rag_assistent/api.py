@@ -9,10 +9,11 @@ import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Query, Request
-from pydantic import BaseModel, Field
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from pydantic import BaseModel, ConfigDict, Field
 
 from rag_assistent import agent, protokoll, rag, stub_llm
+from rag_assistent.benutzer import Benutzer, anmelden
 from rag_assistent.config import RATE_LIMIT_PRO_MINUTE, TAGESBUDGET_USD, testmodus
 from rag_assistent.db import get_connection
 from rag_assistent.rag import Answer
@@ -41,6 +42,10 @@ app = FastAPI(
 
 
 class FrageIn(BaseModel):
+    # Unbekannte Felder werden verworfen. Schickt jemand selbst "gruppen" mit, landet das
+    # nirgends: Die Gruppen kommen ausschliesslich aus der Anmeldung (aktueller_benutzer).
+    model_config = ConfigDict(extra="ignore")
+
     frage: str = Field(
         min_length=3,
         max_length=1000,
@@ -97,7 +102,8 @@ def to_out(a: Answer) -> AntwortOut:
                 nr=i,
                 titel=h.titel,
                 seite=h.seite,
-                url=f"{h.url}#page={h.seite}",
+                # Erfundene interne Testdokumente haben keine Web-Adresse -> kein Link
+                url=f"{h.url}#page={h.seite}" if h.url else "",
                 score=round(h.score, 3),
                 zitiert=h.chunk_id in zitiert,
                 auszug=h.text,
@@ -167,18 +173,53 @@ def pruefe_tagesbudget() -> None:
         )
 
 
+def aktueller_benutzer(
+    authorization: str | None = Header(default=None, include_in_schema=False),
+) -> Benutzer:
+    """Anmeldung: Token aus `Authorization: Bearer <token>` -> Benutzer mit Gruppen.
+
+    Ohne gültiges Token: 401, bevor irgendetwas gesucht wird. Die Meldung ist immer gleich,
+    egal ob das Token fehlt, falsch ist oder zu einem gelöschten Benutzer gehörte.
+    """
+    token = None
+    if authorization and authorization.lower().startswith("bearer "):
+        token = authorization[7:].strip()
+    benutzer = anmelden(token)
+    if benutzer is None:
+        raise HTTPException(
+            status_code=401,
+            detail="Anmeldung erforderlich.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return benutzer
+
+
+@app.get("/ich")
+def ich(benutzer: Benutzer = Depends(aktueller_benutzer)) -> dict:
+    """Wer ist angemeldet? Für die Oberfläche (Anzeige des Namens)."""
+    return {"kennung": benutzer.kennung, "name": benutzer.name, "gruppen": list(benutzer.gruppen)}
+
+
 @app.post("/ask", response_model=AntwortOut)
-def ask(req: FrageIn, request: Request) -> AntwortOut:
+def ask(
+    req: FrageIn, request: Request, benutzer: Benutzer = Depends(aktueller_benutzer)
+) -> AntwortOut:
     """Stellt eine Frage an den Assistenten. Jede Anfrage wird protokolliert (ohne Fragetext).
 
-    Leitplanken: Rate-Limit pro Absender, Tagesbudget, Personendaten-Filter (in agent/rag).
+    Leitplanken: Anmeldung, Rate-Limit pro Absender, Tagesbudget, Personendaten-Filter.
+    Gesucht wird nur in Dokumenten, die die angemeldete Person sehen darf.
     """
     pruefe_rate_limit(request.client.host if request.client else "unbekannt")
     pruefe_tagesbudget()
     modus = "agent" if req.agent else "rag"
     start = time.perf_counter()
     try:
-        a = agent.run(req.frage) if req.agent else rag.answer(req.frage)
+        gruppen = list(benutzer.gruppen)
+        a = (
+            agent.run(req.frage, gruppen=gruppen)
+            if req.agent
+            else rag.answer(req.frage, gruppen=gruppen)
+        )
     except Exception as exc:
         # Keine internen Details nach aussen geben; vollständig ins Log schreiben
         log.exception("Fehler bei der Beantwortung")
@@ -211,6 +252,14 @@ def letzte_modellanfrage() -> dict:
 
 
 @app.get("/statistik")
-def statistik(tage: int = Query(30, ge=1, le=365)) -> dict:
-    """Nutzung, Kosten und Antwortzeiten für das Monitoring-Dashboard."""
-    return protokoll.statistik(tage)
+def statistik(
+    tage: int = Query(30, ge=1, le=365),
+    benutzer: Benutzer = Depends(aktueller_benutzer),
+) -> dict:
+    """Nutzung, Kosten und Antwortzeiten für das Monitoring-Dashboard.
+
+    Auch hier gelten die Berechtigungen: Die Liste der meistzitierten Dokumente zeigt nur
+    Dokumente, die die angemeldete Person sehen darf – sonst verriete das Monitoring,
+    dass es ein gesperrtes Dokument gibt.
+    """
+    return protokoll.statistik(tage, gruppen=list(benutzer.gruppen))

@@ -9,6 +9,8 @@
 # - Rekursfrist (RO § 47, VRG § 22)           -> Fristenrechner, Prompt-Injection
 # - Fristberechnung (VRG § 11)                -> Rechtsgrundlage des Fristenrechners
 # - Erlass von Studiengebühren (Reglement)    -> Antwort mit Quelle, Personendaten
+# - Zwei erfundene interne Dokumente (Gruppe personal bzw. informatik) -> Berechtigungen.
+#   Gleicher Text wie in data/intern/. Ohne Feld 'gruppen' ist ein Dokument öffentlich (alle).
 
 dokumente:
   - source_id: zh-vrg
@@ -81,3 +83,44 @@ dokumente:
           die Departementsleitung festzustellen. § 6. Zeitpunkt und Verfahren 1
           Studiengebühren können frühestens ab dem zweiten Semester eines Studiums erlassen
           werden.
+
+  - source_id: fiktiv-budget-ki
+    titel: "Fiktives Testdokument: Interne Richtlinie Budget KI-Projekte"
+    herausgeber: Fiktive Organisation
+    stand: "2026-12-01"
+    url: ""
+    gruppen: [personal]
+    seiten:
+      - seite: 1
+        text: >-
+          Fiktives Testdokument: Interne Richtlinie Budget KI-Projekte. Nur für das
+          Personal. § 1 Zweck. Diese Richtlinie regelt, wie Mittel für Projekte mit
+          künstlicher Intelligenz beantragt, bewilligt und abgerechnet werden. § 2
+          Jahresbudget. Das jährliche Budget für KI-Projekte beträgt CHF 480'000. Davon sind
+          CHF 120'000 für Rechenleistung (GPU-Server und Cloud-Kontingente) reserviert. § 3
+          Antrag. Projekte bis CHF 25'000 bewilligt die Leitung des KI-Teams. Grössere
+          Projekte bewilligt die Geschäftsleitung. Anträge werden bis zum 31. März für das
+          laufende Jahr eingereicht.
+      - seite: 2
+        text: >-
+          § 4 Abrechnung. Nicht verwendete Mittel verfallen am Jahresende und werden nicht
+          ins Folgejahr übertragen. § 5 Datenschutz. Projekte, die Personendaten
+          verarbeiten, brauchen vor dem Start eine Datenschutz-Folgenabschätzung.
+          Personendaten dürfen nicht an externe Sprachmodelle übermittelt werden.
+
+  - source_id: fiktiv-betrieb-gpu
+    titel: "Fiktives Testdokument: Betriebskonzept GPU-Server"
+    herausgeber: Fiktive Organisation
+    stand: "2026-12-01"
+    url: ""
+    gruppen: [informatik]
+    seiten:
+      - seite: 1
+        text: >-
+          Fiktives Testdokument: Betriebskonzept GPU-Server. Nur für die Informatik. § 1
+          Betrieb. Der GPU-Server des KI-Teams wird im eigenen Rechenzentrum betrieben.
+          Wartungsfenster ist jeweils der erste Dienstag im Monat von 18 bis 20 Uhr. § 2
+          Zugriff. Sprachmodelle laufen ausschliesslich lokal. Verbindungen vom GPU-Server
+          ins Internet sind gesperrt; Modelle werden einmalig über einen freigegebenen
+          Zugang geladen. § 3 Kontingent. Jedes Projekt erhält höchstens 40 GPU-Stunden pro
+          Woche. Mehr Stunden bewilligt die Leitung der Informatik.

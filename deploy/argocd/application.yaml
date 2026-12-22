@@ -1,0 +1,20 @@
+# Argo CD: Der Cluster holt seinen gewünschten Zustand selbst aus diesem Git-Repository.
+# Einmalig anlegen: kubectl apply -f deploy/argocd/application.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: rag-assistent
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/alidlaimi/rag-assistent.git
+    targetRevision: main
+    path: deploy/overlays/lokal
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: rag
+  syncPolicy:
+    automated:
+      prune: true      # was aus Git verschwindet, verschwindet auch im Cluster
+      selfHeal: true   # Änderungen von Hand im Cluster werden wieder auf Git zurückgesetzt

@@ -19,12 +19,17 @@ def speichere_dokument(
     herausgeber: str,
     stand: str,
     url: str,
+    gruppen: list[str],
     pages: list[tuple[int, str]],
 ) -> int:
     """Ersetzt das Dokument `source_id` in der Datenbank; gibt die Anzahl Chunks zurück.
 
+    `gruppen`: wer das Dokument sehen darf (z.B. ["alle"] oder ["personal"]). Jeder Abschnitt
+    bekommt dieselben Gruppen – die Suche filtert dann direkt auf den Abschnitten.
     Die Verbindung muss mit register_vector(conn) vorbereitet sein.
     """
+    if not gruppen:
+        raise ValueError(f"Dokument {source_id}: ohne Gruppen wäre es für niemanden sichtbar")
     chunks = chunk_document(pages)
     if not chunks:
         return 0
@@ -34,16 +39,16 @@ def speichere_dokument(
     with conn.transaction():
         conn.execute("DELETE FROM documents WHERE source_id = %s", (source_id,))
         doc_id = conn.execute(
-            """INSERT INTO documents (source_id, titel, herausgeber, stand, url, seiten)
-               VALUES (%s, %s, %s, %s, %s, %s) RETURNING id""",
-            (source_id, titel, herausgeber, stand, url, len(pages)),
+            """INSERT INTO documents (source_id, titel, herausgeber, stand, url, seiten, gruppen)
+               VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+            (source_id, titel, herausgeber, stand, url, len(pages), gruppen),
         ).fetchone()[0]
         with conn.cursor() as cur:
             cur.executemany(
-                """INSERT INTO chunks (document_id, seite, chunk_index, text, embedding)
-                   VALUES (%s, %s, %s, %s, %s)""",
+                """INSERT INTO chunks (document_id, seite, chunk_index, text, embedding, gruppen)
+                   VALUES (%s, %s, %s, %s, %s, %s)""",
                 [
-                    (doc_id, c.seite, c.index, c.text, v)
+                    (doc_id, c.seite, c.index, c.text, v, gruppen)
                     for c, v in zip(chunks, vectors)
                 ],
             )

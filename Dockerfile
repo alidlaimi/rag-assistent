@@ -22,7 +22,10 @@ RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTr
 COPY src ./src
 
 COPY scripts ./scripts
-COPY data/sources.csv ./data/sources.csv
+COPY data/sources.csv data/benutzer.yaml ./data/
+# Erfundene interne Testdokumente (Text, im Repository). Die öffentlichen PDFs kommen nicht
+# ins Image: Im Cluster liest der Einlese-Job sie aus einem eingebundenen Ordner.
+COPY data/intern ./data/intern
 COPY eval/testset.yaml ./eval/testset.yaml
 
 # Nicht als root laufen

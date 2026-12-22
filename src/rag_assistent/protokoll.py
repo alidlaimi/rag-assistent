@@ -108,8 +108,12 @@ def schreibe(e: dict) -> None:
         log.exception("Protokolleintrag konnte nicht gespeichert werden")
 
 
-def statistik(tage: int = 30) -> dict:
-    """Kennzahlen für das Dashboard über die letzten `tage` Tage."""
+def statistik(tage: int = 30, *, gruppen: list[str]) -> dict:
+    """Kennzahlen für das Dashboard über die letzten `tage` Tage.
+
+    `gruppen`: Gruppen der Person, die das Dashboard ansieht. Dokumente ausserhalb dieser
+    Gruppen erscheinen nicht in der Liste der meistzitierten Dokumente.
+    """
     zeitraum = "zeitpunkt >= now() - make_interval(days => %s)"
     with get_connection() as conn:
         k = conn.execute(
@@ -138,12 +142,13 @@ def statistik(tage: int = 30) -> dict:
         ).fetchall()
         dokumente = conn.execute(
             f"""
-            SELECT coalesce(d.titel, q->>'dok'), count(*)
+            SELECT d.titel, count(*)
             FROM anfragen a CROSS JOIN LATERAL jsonb_array_elements(a.quellen) q
-            LEFT JOIN documents d ON d.source_id = q->>'dok'
+            JOIN documents d ON d.source_id = q->>'dok'
             WHERE {zeitraum.replace("zeitpunkt", "a.zeitpunkt")}
+              AND d.gruppen && %s::text[]
             GROUP BY 1 ORDER BY 2 DESC LIMIT 10""",
-            (tage,),
+            (tage, gruppen),
         ).fetchall()
         werkzeuge = conn.execute(
             f"""

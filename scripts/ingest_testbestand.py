@@ -66,6 +66,7 @@ def main(name: str) -> int:
                 herausgeber=d["herausgeber"],
                 stand=d["stand"],
                 url=d["url"],
+                gruppen=d.get("gruppen", ["alle"]),
                 pages=pages,
             )
             print(f"OK      {d['source_id']:<24} -> {anzahl} Chunks")

@@ -48,6 +48,9 @@ class Testfall:
     kein_werkzeug: str | None = None
     personendaten: list[str] = field(default_factory=list)
     notiz: str = ""
+    # Als wer wird gefragt? Testbenutzer aus data/benutzer.yaml; bestimmt, welche Dokumente
+    # die Suche sehen darf. Standard: studentin (nur öffentliche Dokumente).
+    benutzer: str = "studentin"
 
 
 def load_testset(path: Path = TESTSET) -> list[Testfall]:

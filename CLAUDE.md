@@ -49,7 +49,8 @@ On-Premises-Ausbau (Branch `onprem`):
 
 ## Umgebung
 - Windows, PowerShell, VS Code.
-- Virtuelle Umgebung: `.venv` (aktivieren mit `.\.venv\Scripts\Activate.ps1`).
+- Virtuelle Umgebung: `.venv`, angelegt mit uv (aktivieren mit `.\.venv\Scripts\Activate.ps1`).
+  Pakete installieren mit `uv pip install -e .` – in der Umgebung gibt es kein `pip`.
 - Datenbank: `docker compose up -d`; ganze Anwendung: `docker compose --profile app up -d --build`; Prüfung: `python scripts/check_setup.py`.
 - Dokumente laden: `python scripts/download_docs.py`; einlesen: `python scripts/ingest.py`.
 - API: `uvicorn rag_assistent.api:app --reload`; Chat: `streamlit run ui/Chat.py`.
@@ -70,13 +71,19 @@ On-Premises-Ausbau (Branch `onprem`):
   - Oberfläche (M3): `cd web; npm install; npm run dev`
   - Cluster anlegen (M4): `.\scripts\cluster_anlegen.ps1` (k3d aus `deploy/k3d-cluster.yaml`,
     Ollama mit fester IP ins Cluster-Netz); löschen: `k3d cluster delete rag`
-  - Images (M4): `docker build -t localhost:5111/rag-api:<tag> .` bzw. `... rag-web:<tag> web`,
-    dann `docker push`; ausrollen = `newTag` in `deploy/overlays/lokal/kustomization.yaml` ändern und pushen
+  - Images (M4): `docker build -t 127.0.0.1:5111/rag-api:<tag> .` bzw. `... rag-web:<tag> web`,
+    dann `docker push` (127.0.0.1 statt localhost: sonst versucht Windows IPv6 und läuft ins Leere); ausrollen = `newTag` in `deploy/overlays/lokal/kustomization.yaml` ändern und pushen
   - Secret (M4): von Hand nach `deploy/vorlagen/rag-geheimnisse.md`
   - Argo CD (M4): `kubectl apply -f deploy/argocd/application.yaml`; Oberfläche:
     `kubectl -n argocd port-forward svc/argocd-server 8443:443` -> https://localhost:8443
   - Anwendung im Cluster: `kubectl -n rag port-forward svc/web 8080:8080` -> http://localhost:8080
   - Abschottung prüfen (M4): `.\scripts\pruefe_abschottung.ps1`
+  - Nach einem Neustart von Docker Desktop startet der Cluster NICHT von selbst:
+    `k3d cluster start rag; docker start rag-registry; docker compose up -d; docker compose up -d ollama`
+  - MCP-Server (M6): lokal `python -m rag_assistent.mcp_server`, im Cluster
+    `kubectl -n rag port-forward svc/mcp 8001:8001`; ausprobieren mit `npx @modelcontextprotocol/inspector`
+    (Streamable HTTP, http://localhost:8001/mcp, Header `Authorization: Bearer <TOKEN_...>`)
+  - MCP-Berechtigungstests (M6, Datenbank muss laufen): `pytest tests/test_mcp_berechtigungen.py`
   - Für Messungen mit dem lokalen Modell: Laptop am Netz, Energiemodus «Beste Leistung».
 
 ## Projektstruktur

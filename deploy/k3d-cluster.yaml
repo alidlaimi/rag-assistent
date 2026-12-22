@@ -15,7 +15,7 @@ image: rancher/k3s:v1.35.5-k3s1
 subnet: "172.28.0.0/16"
 registries:
   # Lokale Registry: Images bleiben auf diesem Rechner, nichts geht an Docker Hub oder GitHub.
-  # Vom Rechner aus: localhost:5111/...   Im Cluster: rag-registry:5111/...
+  # Vom Rechner aus: 127.0.0.1:5111/...   Im Cluster: rag-registry:5111/...
   create:
     name: rag-registry
     host: "127.0.0.1"

@@ -58,6 +58,39 @@ jobs:
       - name: Tests (inkl. Berechtigungen gegen die Datenbank)
         run: pytest -q
 
+  manifeste:
+    name: Manifeste und Richtlinien
+    # Verhindert, dass jemand die Abschottung aus Versehen aufweicht: Ein Manifest ohne
+    # Default-Deny, mit root-Container, Klartext-Geheimnis oder externem Modell macht die
+    # Pipeline rot – bevor Argo CD es in den Cluster holt.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Richtlinien-Test (deploy/tests, nur Python und PyYAML)
+        run: |
+          pip install pytest pyyaml
+          pytest deploy/tests -v -p no:cacheprovider
+      - name: kubeconform installieren (Prüfsumme geprüft)
+        run: |
+          curl -sSfL -o kubeconform.tar.gz \
+            https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz
+          echo "9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883  kubeconform.tar.gz" \
+            | sha256sum --check
+          tar xzf kubeconform.tar.gz kubeconform
+      - name: Manifeste gegen das Kubernetes-Schema prüfen
+        run: |
+          # Genau das, was Argo CD anwendet: Overlay "lokal", von Kustomize zusammengesetzt
+          kubectl kustomize deploy/overlays/lokal > gerendert.yaml
+          ./kubeconform -strict -summary -output pretty gerendert.yaml
+          # Argo-CD-Application: Schema der CRD aus dem öffentlichen CRD-Katalog
+          ./kubeconform -strict -summary -output pretty \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            deploy/argocd/application.yaml
+
   geheimnisse:
     name: Geheimnis-Prüfung
     runs-on: ubuntu-latest
@@ -146,7 +179,7 @@ jobs:
 
   images:
     name: Docker-Images
-    needs: [tests, geheimnisse, e2e]   # Images nur, wenn alle Tests grün sind
+    needs: [tests, manifeste, geheimnisse, e2e]   # Images nur, wenn alles grün ist
     runs-on: ubuntu-latest
     permissions:
       contents: read

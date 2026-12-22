@@ -16,7 +16,7 @@ kommen:
 ## Entscheid
 
 GitOps mit Argo CD. Die `Application` (`deploy/argocd/application.yaml`) zeigt auf
-`deploy/overlays/lokal` im Branch `onprem`, mit automatischem Abgleich, `prune` und
+`deploy/overlays/lokal` im Branch `main`, mit automatischem Abgleich, `prune` und
 `selfHeal`. `kubectl apply` von Hand gibt es nur noch beim allerersten Einrichten.
 
 ## Begründung

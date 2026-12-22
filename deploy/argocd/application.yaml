@@ -9,7 +9,7 @@ spec:
   project: default
   source:
     repoURL: https://github.com/alidlaimi/rag-assistent.git
-    targetRevision: onprem
+    targetRevision: main
     path: deploy/overlays/lokal
   destination:
     server: https://kubernetes.default.svc

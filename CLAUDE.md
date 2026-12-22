@@ -38,7 +38,7 @@ Sprachmodell, umschaltbar über `LLM_ANBIETER` (ab M1, Wechsel nur in `llm.py`):
 - `lokal` – Ollama mit Open-Weight-Modell `qwen3:8b` (Denkmodus aus), GPU: RTX 4070 Laptop, 8 GB
 - `stub` – festes Testmodell ohne Kosten (bisher `LLM_MODUS=stub`, bleibt nutzbar)
 
-On-Premises-Ausbau (Branch `onprem`):
+On-Premises-Ausbau (entwickelt im Branch `onprem`, seit M7 in `main`):
 - Berechtigungen: Gruppen pro Abschnitt, Filter in der SQL-Abfrage vor dem Ranking
 - Oberfläche: React mit TypeScript und Vite (`web/`); Streamlit bleibt fürs Monitoring
 - Kubernetes lokal mit k3d (k3s setzt NetworkPolicies durch), Manifeste mit Kustomize (`deploy/`);

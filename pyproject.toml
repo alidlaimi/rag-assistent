@@ -22,6 +22,7 @@ dependencies = [
   "streamlit>=1.40",
   "requests>=2.31",
   "pyyaml>=6.0",
+  "mcp>=2.3",  # MCP-Server (M6)
 ]
 
 [project.optional-dependencies]

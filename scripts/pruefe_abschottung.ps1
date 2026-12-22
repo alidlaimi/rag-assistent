@@ -10,9 +10,9 @@ $Abweichungen = 0
 
 function Verbindung {
     param([string]$Pod, [string]$Ziel, [int]$Port)
-    if ($Pod -eq "api") {
-        # Python ist im API-Image vorhanden; TCP-Verbindung mit 5 s Zeitlimit
-        kubectl --context $Kontext -n $Namespace exec deploy/api -- python -c "import socket; socket.create_connection(('$Ziel', $Port), 5)" 2>$null | Out-Null
+    if ($Pod -in @("api", "mcp")) {
+        # Python ist im API-Image vorhanden (auch der MCP-Server nutzt es); TCP mit 5 s Zeitlimit
+        kubectl --context $Kontext -n $Namespace exec deploy/$Pod -- python -c "import socket; socket.create_connection(('$Ziel', $Port), 5)" 2>$null | Out-Null
     } else {
         # nginx-Image (Alpine): BusyBox-nc
         kubectl --context $Kontext -n $Namespace exec deploy/web -- nc -z -w 5 $Ziel $Port 2>$null | Out-Null
@@ -38,17 +38,20 @@ Write-Host "Erlaubt im Cluster:"
 Pruefe "API -> Datenbank :5432"             api postgres 5432  $true
 Pruefe "API -> Sprachmodell :11434"        api ollama   11434 $true
 Pruefe "Web -> API :8000"                  web api      8000  $true
+Pruefe "MCP -> Datenbank :5432"             mcp postgres 5432  $true
 
 Write-Host "`nNach aussen (muss scheitern):"
 Pruefe "API -> Internet 1.1.1.1:443"       api 1.1.1.1      443 $false
 Pruefe "API -> example.com:443"            api example.com 443 $false
 Pruefe "API -> api.anthropic.com:443"      api api.anthropic.com 443 $false
 Pruefe "Web -> Internet 1.1.1.1:443"       web 1.1.1.1      443 $false
+Pruefe "MCP -> Internet 1.1.1.1:443"       mcp 1.1.1.1      443 $false
 
 Write-Host "`nQuer im Netz (muss scheitern):"
 Pruefe "API -> Registry 172.28.0.5:5000"   api 172.28.0.5 5000 $false
 Pruefe "API -> Web :8080"                  api web      8080  $false
 Pruefe "Web -> Datenbank :5432"             web postgres 5432  $false
+Pruefe "MCP -> Sprachmodell :11434"        mcp ollama   11434 $false
 
 if ($Abweichungen -eq 0) {
     Write-Host "`nAlles wie erwartet: nur Freigegebenes ist offen." -ForegroundColor Green

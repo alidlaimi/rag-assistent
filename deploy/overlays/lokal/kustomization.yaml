@@ -16,7 +16,7 @@ configMapGenerator:
 images:
   - name: rag-api
     newName: rag-registry:5111/rag-api
-    newTag: "0.4.0"
+    newTag: "0.5.0"   # M6: mit MCP-Server
   - name: rag-web
     newName: rag-registry:5111/rag-web
     newTag: "0.4.1"

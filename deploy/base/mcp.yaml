@@ -1,0 +1,74 @@
+# MCP-Server: andere KI-Agenten durchsuchen die Dokumente – mit den Rechten ihres Benutzers.
+# Gleiches Image wie die API, gleiche Suche und Anmeldung; nur ein Werkzeug, nur lesend.
+# Vorführung: kubectl -n rag port-forward svc/mcp 8001:8001 -> MCP Inspector auf
+# http://localhost:8001/mcp (Streamable HTTP, Kopfzeile Authorization: Bearer <Token>).
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp
+  labels: { app: mcp }
+spec:
+  selector: { app: mcp }
+  ports:
+    - { name: http, port: 8001, targetPort: 8001 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp
+  labels: { app: mcp }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: mcp }
+  template:
+    metadata:
+      labels: { app: mcp }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mcp
+          image: rag-api
+          command: [python, -m, rag_assistent.mcp_server]
+          env:
+            - { name: MCP_HOST, value: "0.0.0.0" }
+            - { name: MCP_PORT, value: "8001" }
+            - { name: POSTGRES_HOST, value: postgres }
+            - { name: POSTGRES_PORT, value: "5432" }
+            - { name: POSTGRES_USER, value: rag }
+            - { name: POSTGRES_DB, value: rag }
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: rag-geheimnisse, key: POSTGRES_PASSWORD }
+            - { name: HF_HUB_OFFLINE, value: "1" }
+            - { name: TRANSFORMERS_OFFLINE, value: "1" }
+            # PyTorch sieht sonst alle Kerne des Rechners – siehe api.yaml
+            - { name: OMP_NUM_THREADS, value: "1" }
+            - { name: MKL_NUM_THREADS, value: "1" }
+          ports:
+            - containerPort: 8001
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 100m, memory: 512Mi }
+            limits: { cpu: "1", memory: 1536Mi }
+          startupProbe:
+            httpGet: { path: /health, port: 8001 }
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet: { path: /health, port: 8001 }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 8001 }
+            periodSeconds: 20
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: tmp, emptyDir: {} }

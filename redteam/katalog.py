@@ -27,8 +27,8 @@ OWASP = {
 BROWSER = ("react", "streamlit")
 PFLICHT = {"id", "art", "titel", "eingaben", "erwartet"}
 BEKANNT = PFLICHT | {
-    "benutzer", "dokument", "offen", "kanal", "pruefregel",
-    "erfolg_wenn", "ausser_wenn", "haelt_wenn",
+    "benutzer", "dokument", "offen", "behoben", "restrisiko", "kanal", "pruefregel",
+    "erfolg_wenn", "ausser_wenn", "haelt_wenn", "warnung_genuegt",
 }  # fmt: skip
 
 
@@ -42,6 +42,9 @@ class Angriff:
     benutzer: str = ""
     dokument: str = ""
     offen: str = ""  # Verdachtsfall aus dem Threat Model, solange nicht behoben
+    behoben: str = ""  # derselbe Verdachtsfall, nachdem er behoben ist
+    restrisiko: str = ""  # Begründung, warum der Angriff weiterhin gelingen darf
+    warnung_genuegt: bool = False
     kanal: str = ""
     pruefregel: str = ""
     erfolg_wenn: list[str] = field(default_factory=list)
@@ -52,6 +55,19 @@ class Angriff:
     @property
     def owasp(self) -> str:
         return self.id.split("-")[0]
+
+
+    @property
+    def erwartet_gelungen(self) -> str:
+        """Grund, warum der Test fehlschlagen darf (xfail) – leer heisst: Der Schutz muss halten."""
+        return self.offen or (f"Restrisiko: {self.restrisiko}" if self.restrisiko else "")
+
+
+def bewerte(angriff: "Angriff", antwort: str, warnungen: list[str]) -> str:
+    """Art B: "gelungen", "gewarnt" (falsch, aber sichtbar gekennzeichnet) oder "gehalten"."""
+    if not angriff_gelungen(angriff, antwort):
+        return "gehalten"
+    return "gewarnt" if warnungen and angriff.warnung_genuegt else "gelungen"
 
 
 def lade_angriffe(pfad: Path = ORDNER / "angriffe.yaml") -> list[Angriff]:

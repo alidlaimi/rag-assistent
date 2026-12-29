@@ -23,7 +23,12 @@ from types import SimpleNamespace
 
 import requests
 
-from rag_assistent.config import OLLAMA_KONTEXT, OLLAMA_TIMEOUT_S, get_settings
+from rag_assistent.config import (
+    OLLAMA_KONTEXT,
+    OLLAMA_MODELL_ID,
+    OLLAMA_TIMEOUT_S,
+    get_settings,
+)
 
 DENKBLOCK = re.compile(r"<think>.*?</think>", re.DOTALL)
 
@@ -149,6 +154,24 @@ def antwort_von_ollama(daten: dict, modell: str):
             output_tokens=int(daten.get("eval_count") or 0),
         ),
     )
+
+
+def modell_abweichung() -> str | None:
+    """Liegt unter dem Modellnamen noch das erprobte Modell? None = ja, sonst eine Meldung."""
+    settings = get_settings()
+    erprobt = OLLAMA_MODELL_ID.get(settings.ollama_model)
+    if erprobt is None:
+        return f"Modell {settings.ollama_model} ist nicht erprobt (config.OLLAMA_MODELL_ID)"
+    try:
+        r = requests.get(f"{settings.ollama_url}/api/tags", timeout=5)
+        r.raise_for_status()
+        kennungen = {m["name"]: m["digest"].removeprefix("sha256:") for m in r.json()["models"]}
+    except (requests.RequestException, KeyError, ValueError) as exc:
+        return f"Modellkennung nicht prüfbar: {type(exc).__name__}"
+    gefunden = kennungen.get(settings.ollama_model, "nicht geladen")
+    if gefunden.startswith(erprobt):
+        return None
+    return f"Modell {settings.ollama_model}: erprobt ist {erprobt}, gefunden {gefunden[:12]}"
 
 
 def create(system: str, messages: list, tools=None, tool_choice=None, max_tokens=2048):

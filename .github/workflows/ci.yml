@@ -46,15 +46,15 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: PyTorch (CPU-Variante, klein)
-        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+        run: pip install "$(grep '^torch==' requirements.lock)" --index-url https://download.pytorch.org/whl/cpu
       - name: Projekt installieren
-        run: pip install -e ".[dev]"
+        run: pip install -e ".[dev]" -c requirements.lock
       # Embedding-Modell (rund 470 MB) für die Berechtigungstests, nur beim ersten Lauf laden
       - name: Embedding-Modell aus dem Cache
         uses: actions/cache@v5
         with:
           path: ~/.cache/huggingface
-          key: hf-multilingual-e5-small-v1
+          key: hf-multilingual-e5-small-614241f6   # Revision aus config.py
       - name: Tests (inkl. Berechtigungen gegen die Datenbank)
         run: pytest -q --ignore=tests/redteam   # eigener Job "redteam"
 
@@ -94,14 +94,14 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: PyTorch (CPU-Variante, klein)
-        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+        run: pip install "$(grep '^torch==' requirements.lock)" --index-url https://download.pytorch.org/whl/cpu
       - name: Projekt installieren
-        run: pip install -e ".[dev]"
+        run: pip install -e ".[dev]" -c requirements.lock
       - name: Embedding-Modell aus dem Cache
         uses: actions/cache@v5
         with:
           path: ~/.cache/huggingface
-          key: hf-multilingual-e5-small-v1
+          key: hf-multilingual-e5-small-614241f6   # Revision aus config.py
       - name: Angriffe ausführen
         run: pytest tests/redteam -v -rx
       # OWASP LLM04 (Supply Chain): bekannte Lücken in den installierten Paketen.
@@ -192,15 +192,15 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: PyTorch (CPU-Variante, klein)
-        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+        run: pip install "$(grep '^torch==' requirements.lock)" --index-url https://download.pytorch.org/whl/cpu
       - name: Projekt mit E2E-Werkzeugen installieren
-        run: pip install -e ".[dev,e2e]"
+        run: pip install -e ".[dev,e2e]" -c requirements.lock
       # Embedding-Modell (rund 470 MB) nur beim ersten Lauf von Hugging Face laden
       - name: Embedding-Modell aus dem Cache
         uses: actions/cache@v5
         with:
           path: ~/.cache/huggingface
-          key: hf-multilingual-e5-small-v1
+          key: hf-multilingual-e5-small-614241f6   # Revision aus config.py
       - name: Browser für Playwright
         run: python -m playwright install --with-deps chromium
       # React-Oberfläche (web/) für den Vergleichstest; Versionen fest aus package-lock.json

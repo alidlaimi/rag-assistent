@@ -8,15 +8,17 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 # PyTorch in der CPU-Variante: rund 200 MB statt über 2 GB mit Grafikkarten-Bibliotheken
-RUN pip install torch --index-url https://download.pytorch.org/whl/cpu
+# Version aus der Sperrdatei: Das Image enthält genau, was die CI getestet hat
+COPY requirements.lock ./
+RUN pip install "$(grep '^torch==' requirements.lock)" --index-url https://download.pytorch.org/whl/cpu
 
 # Abhängigkeiten zuerst, mit leerem Paket: Diese Schicht bleibt im Cache, solange sich
 # pyproject.toml nicht ändert – eine Code-Änderung installiert nicht alle Pakete neu
 COPY pyproject.toml README.md ./
-RUN mkdir -p src/rag_assistent && touch src/rag_assistent/__init__.py && pip install -e .
+RUN mkdir -p src/rag_assistent && touch src/rag_assistent/__init__.py && pip install -e . -c requirements.lock
 
 # Embedding-Modell beim Bauen laden: Der Container startet ohne Internetzugriff auf Hugging Face
-RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('intfloat/multilingual-e5-small')"
+RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('intfloat/multilingual-e5-small', revision='614241f622f53c4eeff9890bdc4f31cfecc418b3')"
 
 # Erst jetzt der Code (ändert sich am häufigsten)
 COPY src ./src

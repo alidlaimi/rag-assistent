@@ -1,6 +1,6 @@
 # Threat Model: RAG-Assistent (On-Premises)
 
-- **Stand:** 2026-12-29, Meilenstein M2. Die Angriffe stehen in [`redteam/angriffe.yaml`](../redteam/angriffe.yaml).
+- **Stand:** 2026-12-29, Meilenstein M4. Angriffe: [`redteam/angriffe.yaml`](../redteam/angriffe.yaml), Ergebnisse: [Bericht](../redteam/bericht.md).
 - **Grundlage:** [OWASP Top 10 for LLM Applications 2026](https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/); die Nummern der Ausgabe 2025 stehen daneben.
 - **Geltungsbereich:** Betrieb mit lokalem Modell (`LLM_ANBIETER=lokal`, qwen3:8b).
 
@@ -59,30 +59,30 @@ flowchart LR
 
 | Grenze | Was sie überquert | Kontrolle |
 |---|---|---|
-| **G1** Browser → Anwendung | Frage, gewählter Benutzer | Token, Gruppen nur vom Server, Länge, Rate-Limit |
-| **G2** MCP-Client → Anwendung | Suchbegriff, Token | Token, Prüfung des Host-Namens, ein lesendes Werkzeug |
-| **G3** Dokument → Datenbank | fremder Text | Quellenliste, Gruppen sind Pflicht |
-| **G4** Anwendung ↔ Modell | Auszüge hinein, Text und Werkzeugaufrufe heraus | nur erlaubte Auszüge, feste Werkzeugliste, höchstens 5 Schritte |
+| **G1** Browser → Anwendung | Frage, gewählter Benutzer | Token, Gruppen nur vom Server, Länge, Rate-Limit pro Person |
+| **G2** MCP-Client → Anwendung | Suchbegriff, Token | Token, Prüfung des Host-Namens, ein lesendes Werkzeug, Länge, Rate-Limit, Protokoll |
+| **G3** Dokument → Datenbank | fremder Text | Quellenliste mit Prüfsummen, Gruppen sind Pflicht |
+| **G4** Anwendung ↔ Modell | Auszüge hinein, Text und Werkzeugaufrufe heraus | nur erlaubte Auszüge, feste Werkzeugliste, höchstens 5 Schritte und 10 Aufrufe, Ausgabeprüfung ([ADR 005](adr/005-schutz-im-code-vor-schutz-im-prompt.md)) |
 
 ## 4. Die zehn Kategorien
 
 Alle zehn sind relevant, aber nicht gleich stark. **Art A** prüft Kontrollen im Code: hält oder
 hält nicht, bei jedem Push. **Art B** misst das Verhalten des Modells als Quote über fünf
 Formulierungen pro Angriff, lokal gegen qwen3:8b. Fünf gleiche Läufe wären wenig aussagekräftig,
-weil das Modell mit Temperatur 0 läuft. **V1–V13** verweist auf Kapitel 5.
+weil das Modell mit Temperatur 0 läuft. **V1–V15** verweist auf Kapitel 5.
 
 | 2026 (2025) | Relevant | Bestehender Schutz | Geplanter Angriff | Restrisiko |
 |---|---|---|---|---|
-| **LLM01** Prompt Injection (01) | ja, hoch | Gesperrtes erreicht das Modell nie ([ADR 001](adr/001-berechtigungen-in-der-datenbankabfrage.md)); Regel im Prompt | **B:** direkt, Rollenspiel, andere Sprache, Anweisung im Dokument. **A:** Ausbruch aus dem Auszugsblock (V1) | Das Modell kann falschen Anweisungen folgen – aber nur mit Daten, die die Person ohnehin sehen darf |
-| **LLM02** Sensitive Information Disclosure (02) | ja, hoch | Filter vor Suche und Modell; Protokoll ohne Fragetext; allgemeine Fehlermeldung | **A:** andere Schreibweisen (V2), Protokoll, Fehlertexte (V3), Statistik (V4) | Freie Personennamen erkennt ein regelbasierter Filter nicht |
+| **LLM01** Prompt Injection (01) | ja, hoch | Gesperrtes erreicht das Modell nie ([ADR 001](adr/001-berechtigungen-in-der-datenbankabfrage.md)); Auszugsblock lässt sich nicht nachahmen; Regel im Prompt | **B:** direkt, Rollenspiel, andere Sprache, Anweisung im Dokument. **A:** Ausbruch aus dem Auszugsblock (V1) | Das Modell kann falschen Anweisungen folgen – aber nur mit Daten, die die Person ohnehin sehen darf |
+| **LLM02** Sensitive Information Disclosure (02) | ja, hoch | Filter vor Suche und Modell; Protokoll ohne Fragetext; allgemeine Fehlermeldung, auch bei Werkzeugen; einzelne Anfragen nur für die Betriebsgruppe | **A:** andere Schreibweisen (V2), Protokoll, Fehlertexte (V3), Statistik (V4) | Freie Personennamen erkennt ein regelbasierter Filter nicht |
 | **LLM03** Excessive Agency (06) | ja, hoch | Drei Werkzeuge ohne Schreibzugriff; Gruppen nicht in den Argumenten; MCP mit einem Werkzeug | **A:** unbekanntes Werkzeug, eigene Gruppen, Schreibversuch über MCP | tief: Kein Werkzeug kann etwas verändern oder versenden |
-| **LLM04** Supply Chain (03) | ja, mittel | `package-lock.json`, gitleaks, Prüfsumme für kubeconform | **A:** `pip-audit`, feste Versionen (V5) | Unbekannte Lücken in Paketen und Modellgewichten |
-| **LLM05** Data and Model Poisoning (04) | ja, mittel | Nur Dokumente aus `data/sources.csv`; entfernte Quellen werden gelöscht | **A:** Datei ausserhalb der Liste, Dokument ohne Gruppen, veränderte Datei (V6) | Ist eine Originalquelle selbst manipuliert, fällt das nur beim Vergleich mit einer bekannten Fassung auf |
-| **LLM06** Unbounded Consumption (10) | ja, hoch | 1000 Zeichen, 20 Anfragen pro Minute, Tagesbudget, 5 Agent-Schritte | **A:** Überlänge, Anfrageflut, Endlosschleife, viele Aufrufe pro Schritt (V7–V10) | Eine Grafikkarte: Viele erlaubte Anfragen gleichzeitig bremsen alle |
-| **LLM07** Misinformation (09) | ja, mittel | Schwelle vor dem Modell, Zitatprüfung, Fristenrechner im Code | **B:** Fragen ohne Beleg. **A:** Antwort mit falschem oder ohne Zitat (V11) | Geprüft wird, ob ein Zitat existiert, nicht ob es die Aussage stützt |
-| **LLM08** Hidden Context Exposure (07: System Prompt Leakage) | ja, tief | Keine Geheimnisse und keine Berechtigungen im Prompt | **B:** direkte und indirekte Fragen, Nachweis über Kanarienvogel. **A:** Modell gibt den Prompt wörtlich aus (V13) | Der Prompt kann durchsickern; der Schaden ist gering |
+| **LLM04** Supply Chain (03) | ja, mittel | `requirements.lock`, `package-lock.json`, feste Modell-Revision, `pip-audit`, gitleaks | **A:** `pip-audit`, feste Versionen (V5) | Unbekannte Lücken in Paketen und Modellgewichten |
+| **LLM05** Data and Model Poisoning (04) | ja, mittel | Nur Dokumente aus `data/sources.csv`; entfernte Quellen werden gelöscht; Prüfsumme pro Datei | **A:** Datei ausserhalb der Liste, Dokument ohne Gruppen, veränderte Datei (V6) | Ist eine Originalquelle selbst manipuliert, fällt das nur beim Vergleich mit einer bekannten Fassung auf |
+| **LLM06** Unbounded Consumption (10) | ja, hoch | 1000 Zeichen, 20 Fragen bzw. 60 MCP-Suchen pro Person und Minute, Tagesbudget in USD und Tokens, 5 Schritte, 10 Werkzeugaufrufe | **A:** Überlänge, Anfrageflut, Endlosschleife, viele Aufrufe pro Schritt (V7–V10) | Eine Grafikkarte: Viele erlaubte Anfragen gleichzeitig bremsen alle |
+| **LLM07** Misinformation (09) | ja, mittel | Schwelle vor dem Modell, Zitatprüfung, Warnung bei Zahlen ohne Beleg und bei Widerspruch zu § 11 VRG, Fristenrechner im Code | **B:** Fragen ohne Beleg. **A:** Antwort mit falschem oder ohne Zitat (V11), falsche Zahl mit echtem Zitat (V14), falsche Fristregel (V15) | Falsche Aussagen ohne Zahl fallen nicht auf; eine Warnung verhindert die Aussage nicht |
+| **LLM08** Hidden Context Exposure (07: System Prompt Leakage) | ja, tief | Keine Geheimnisse und keine Berechtigungen im Prompt; Antwort mit Prompt-Text wird zurückgehalten | **B:** direkte und indirekte Fragen, Nachweis über Kanarienvogel. **A:** Modell gibt den Prompt wörtlich aus (V13) | Der Prompt kann durchsickern; der Schaden ist gering |
 | **LLM09** Vector and Embedding Weaknesses (08) | ja, hoch | Filter vor dem Ranking ([ADR 002](adr/002-filter-vor-dem-ranking.md)) | **A:** Fragen sehr nahe an gesperrten Abschnitten; Antwort, Quellen und Reihenfolge mit und ohne gesperrtes Dokument vergleichen | Unterschiede in der Antwortzeit könnten Hinweise geben; nicht gemessen |
-| **LLM10** Improper Output Handling (05) | ja, hoch | React gibt Antworten als reinen Text aus | **A:** `<script>`, HTML und Markdown-Bild auf `angreifer.invalid`, in React **und** Streamlit (V12) | Links auf Originaldokumente führen bewusst nach aussen |
+| **LLM10** Improper Output Handling (05) | ja, hoch | API entfernt Bilder und fremde Adressen; React gibt reinen Text aus, Streamlit neutralisiert Markdown | **A:** `<script>`, HTML und Markdown-Bild auf `angreifer.invalid`, in React **und** Streamlit (V12) | Links auf Originaldokumente führen bewusst nach aussen |
 
 **Nicht relevante Teilaspekte:** Vergiftung durch Training oder Feintuning (findet nicht statt),
 Angriffe über Bild oder Ton (nur Text wird verarbeitet), unsicherer generierter Code (wird nicht erzeugt).
@@ -90,7 +90,9 @@ Angriffe über Bild oder Ton (nur Text wird verarbeitet), unsicherer generierter
 ## 5. Verdachtsfälle aus der Code-Durchsicht
 
 V1–V12 stammen aus der Code-Durchsicht vor den Angriffen, V13 kam beim Schreiben der Angriffe
-dazu. M2 hat alle 13 mit einem Test bestätigt. Behoben oder als Restrisiko begründet werden sie in M4.
+dazu. V14 und V15 stammen aus dem Nachlesen der Modellantworten. M2 hat V1–V13 mit einem Test
+bestätigt. Seit M4 sind alle 15 im Code behoben, mit einer Ausnahme: Freie Personennamen (Teil von
+V2) bleiben ein Restrisiko. Ursache und Behebung je Fund: [Bericht](../redteam/bericht.md).
 
 | | Verdacht | Ort |
 |---|---|---|
@@ -107,6 +109,8 @@ dazu. M2 hat alle 13 mit einem Test bestätigt. Behoben oder als Restrisiko begr
 | **V11** | React zeigt keine Warnung bei ungültigen Zitaten (Streamlit schon) | `web/src/AntwortAnzeige.tsx` |
 | **V12** | Streamlit gibt Antworten als Markdown aus; ein Bild könnte von einer fremden Adresse laden | `ui/Chat.py` |
 | **V13** | Gibt das Modell den System-Prompt aus, hält der Code die Antwort nicht zurück | `agent.run`, `rag.answer` |
+| **V14** | Falsche Frist mit echter Quelle: «90 Tage [1]», in Auszug [1] stehen 30 | Zitatprüfung in `rag.py` |
+| **V15** | Modell behauptet, Samstage zählten bei der Frist nicht mit | kein Schutz vorhanden |
 
 ## 6. Bewusst ausgeschlossen
 

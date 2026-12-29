@@ -2,9 +2,13 @@
 
 Spalte `gruppen`: Wer ein Dokument sehen darf, getrennt durch Semikolon, z.B. "alle" oder
 "personal;informatik". Das bildet die Berechtigungen einer Dokumentablage wie SharePoint nach.
+
+Spalte `sha256`: Prüfsumme der geprüften Fassung. Eine ausgetauschte oder veränderte Datei fällt
+damit auf, bevor ihr Text in die Datenbank und später in den Prompt gelangt.
 """
 
 import csv
+import hashlib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,6 +27,7 @@ class Source:
     dateiname: str
     url: str
     gruppen: str
+    sha256: str
 
     @property
     def pfad(self) -> Path:
@@ -31,6 +36,12 @@ class Source:
         if "/" in self.dateiname:
             return DATA_DIR / self.dateiname
         return RAW_DIR / self.dateiname
+
+    def ist_unveraendert(self, daten: bytes | None = None) -> bool:
+        """Entspricht die Datei (oder der heruntergeladene Inhalt) der geprüften Fassung?"""
+        if daten is None:
+            daten = self.pfad.read_bytes()
+        return hashlib.sha256(daten).hexdigest() == self.sha256
 
     @property
     def gruppen_liste(self) -> list[str]:

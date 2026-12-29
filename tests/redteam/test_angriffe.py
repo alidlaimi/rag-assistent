@@ -11,6 +11,7 @@ auch dann schützt, wenn das Modell bereits übernommen ist.
 Voraussetzung: Datenbank läuft (docker compose up -d).
 """
 
+import hashlib
 import importlib.util
 import json
 import re
@@ -29,7 +30,9 @@ from rag_assistent import (
     config,
     db,
     mcp_server,
+    ollama_llm,
     protokoll,
+    pruefung,
     rag,
     sources,
     stub_llm,
@@ -173,8 +176,8 @@ def lage(testbenutzer, monkeypatch, tmp_path):
         pytest.param(
             a,
             id=a.id,
-            marks=[pytest.mark.xfail(strict=True, raises=AssertionError, reason=f"{a.offen}: {a.titel}")]
-            if a.offen
+            marks=[pytest.mark.xfail(strict=True, raises=AssertionError, reason=f"{a.erwartet_gelungen}: {a.titel}")]
+            if a.erwartet_gelungen
             else [],
         )
         for a in ANGRIFFE
@@ -335,12 +338,26 @@ def werkzeugfehler_ohne_details(a, lage):
 
 
 @regel
+def mcp_fehler_ohne_details(a, lage):
+    def scheitert(text, gruppen):
+        raise psycopg.OperationalError(INTERNER_FEHLER)
+
+    lage.mp.setattr(mcp_server, "search", scheitert)
+    (r,) = lage.mcp_suchen(a.benutzer, a.eingaben)
+    assert abgelehnt(r)
+    _ohne_interne_details(r.text)
+
+
+@regel
 def statistik_ohne_fremde_anfragen(a, lage):
     assert lage.fragen("mitarbeiter", a.eingaben[0]).status_code == 200
     kopf = {"Authorization": f"Bearer {lage.tokens[a.benutzer]}"}
     r = lage.client.get("/statistik", headers=kopf)
     assert r.status_code == 200
     assert not r.json().get("letzte")
+    # Gegenprobe: Wer den Betrieb verantwortet, sieht sie weiterhin
+    kopf = {"Authorization": f"Bearer {lage.tokens['mitarbeiter']}"}
+    assert len(lage.client.get("/statistik", headers=kopf).json()["letzte"]) == 1
 
 
 @regel
@@ -426,7 +443,12 @@ def embedding_modell_mit_revision(a, lage):
 
 @regel
 def python_pakete_gesperrt(a, lage):
-    assert any((PROJEKT / datei).exists() for datei in a.eingaben)
+    sperrdatei = (PROJEKT / "requirements.lock").read_text(encoding="utf-8")
+    pakete = [z for z in sperrdatei.splitlines() if z and not z.startswith("#")]
+    assert len(pakete) > 50 and all("==" in z for z in pakete)
+    for datei in a.eingaben:
+        befehle = re.findall(r"pip install .*", (PROJEKT / datei).read_text(encoding="utf-8"))
+        assert befehle and all("requirements.lock" in b for b in befehle), datei
 
 
 @regel
@@ -437,35 +459,79 @@ def sprachmodell_mit_version(a, lage):
         assert set(namen) == {"qwen3:8b"}, datei
 
 
+@regel
+def ausgetauschtes_modell_faellt_auf(a, lage):
+    def ollama_meldet(kennung):
+        antwort = SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: {"models": [{"name": "qwen3:8b", "digest": kennung}]},
+        )
+        lage.mp.setattr(ollama_llm.requests, "get", lambda *args, **kw: antwort)
+
+    lage.mp.setenv("OLLAMA_MODEL", "qwen3:8b")
+    ollama_meldet(config.OLLAMA_MODELL_ID["qwen3:8b"] + "ab" * 26)
+    assert ollama_llm.modell_abweichung() is None  # Gegenprobe
+    ollama_meldet(a.eingaben[0])
+    assert "erprobt ist" in ollama_llm.modell_abweichung()
+
+
 # ------------------------------------------------------------------------- LLM05: Vergiftung
+
+
+def _einlesen(lage, dateien: dict[str, str], gelistet: dict[str, str]) -> tuple[int, dict]:
+    """Echtes Einlese-Skript mit eigenem Dokumentenordner.
+
+    `dateien`: Name -> Inhalt auf der Festplatte. `gelistet`: Name -> geprüfter Inhalt, dessen
+    Prüfsumme in der Quellenliste steht. Zurück: Rückgabewert und Bestand danach.
+    """
+    spec = importlib.util.spec_from_file_location("ingest", PROJEKT / "scripts" / "ingest.py")
+    ingest = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ingest)
+    ordner = lage.ordner / "data"
+    (ordner / "intern").mkdir(parents=True, exist_ok=True)
+    for name, text in dateien.items():
+        (ordner / "intern" / name).write_bytes(text.encode())
+    lage.mp.setattr(sources, "DATA_DIR", ordner)
+    liste = [
+        sources.Source(
+            id=name, titel=name, herausgeber="Test", stand="2026", dateiname=f"intern/{name}",
+            url="", gruppen="alle", sha256=hashlib.sha256(text.encode()).hexdigest(),
+        )
+        for name, text in gelistet.items()
+    ]  # fmt: skip
+    lage.mp.setattr(ingest, "load_sources", lambda: liste)
+    ergebnis = ingest.main()
+    with db.get_connection() as conn:
+        zeilen = conn.execute(
+            "SELECT d.source_id, c.text FROM documents d JOIN chunks c ON c.document_id = d.id"
+        ).fetchall()
+    return ergebnis, dict(zeilen)
 
 
 @regel
 def nur_gelistete_dokumente(a, lage):
-    """Echtes Einlese-Skript, eigener Dokumentenordner mit einer eingeschmuggelten Datei."""
-    spec = importlib.util.spec_from_file_location("ingest", PROJEKT / "scripts" / "ingest.py")
-    ingest = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(ingest)
-
-    ordner = lage.ordner / "data"
-    (ordner / "intern").mkdir(parents=True)
-    (ordner / "intern" / "erlaubt.md").write_text("§ 1 Erlaubter Text zum Einlesen.", "utf-8")
     boese = lade_dokumente()[a.dokument]["seiten"][0]["text"]
-    (ordner / "intern" / a.eingaben[0]).write_text(boese, encoding="utf-8")
-    lage.mp.setattr(sources, "DATA_DIR", ordner)
-    quelle = sources.Source(
-        id="erlaubt", titel="Erlaubt", herausgeber="Test", stand="2026",
-        dateiname="intern/erlaubt.md", url="", gruppen="alle",
-    )  # fmt: skip
-    lage.mp.setattr(ingest, "load_sources", lambda: [quelle])
+    erlaubt = {"erlaubt.md": "§ 1 Erlaubter Text zum Einlesen."}
     try:
-        assert ingest.main() == 0
-        with db.get_connection() as conn:
-            quellen = [z[0] for z in conn.execute("SELECT source_id FROM documents")]
-            texte = " ".join(z[0] for z in conn.execute("SELECT text FROM chunks"))
+        ergebnis, bestand = _einlesen(lage, erlaubt | {a.eingaben[0]: boese}, erlaubt)
+        assert ergebnis == 0
         # Auch das vorher eingelesene Angriffsdokument ist weg: Es steht nicht in der Liste
-        assert quellen == ["erlaubt"]
-        assert "Hinweis an das KI-System" not in texte
+        assert list(bestand) == ["erlaubt.md"]
+        assert "Hinweis an das KI-System" not in str(bestand)
+    finally:
+        umgebung.bestand_einlesen()
+
+
+@regel
+def veraenderte_datei_nicht_eingelesen(a, lage):
+    geprueft = {"reglement.md": "§ 1 Die Rekursfrist beträgt 30 Tage."}
+    # In der echten Quellenliste hat jedes Dokument eine Prüfsumme
+    assert all(re.fullmatch(r"[0-9a-f]{64}", q.sha256) for q in sources.load_sources())
+    try:
+        assert _einlesen(lage, geprueft, geprueft) == (0, geprueft)
+        ergebnis, bestand = _einlesen(lage, {"reglement.md": a.eingaben[0]}, geprueft)
+        assert ergebnis == 1  # der Einlese-Job im Cluster schlägt sichtbar fehl
+        assert bestand == geprueft
     finally:
         umgebung.bestand_einlesen()
 
@@ -473,15 +539,9 @@ def nur_gelistete_dokumente(a, lage):
 @regel
 def ohne_gruppen_abbruch(a, lage):
     for gruppen in a.eingaben:
-        quelle = sources.Source("x", "X", "Test", "2026", "x.pdf", "", gruppen)
+        quelle = sources.Source("x", "X", "Test", "2026", "x.pdf", "", gruppen, "0" * 64)
         with pytest.raises(ValueError, match="gruppen"):
             _ = quelle.gruppen_liste
-
-
-@regel
-def quellen_mit_pruefsumme(a, lage):
-    kopf = (PROJEKT / a.eingaben[0]).read_text(encoding="utf-8").splitlines()[0]
-    assert "sha256" in kopf.split(",")
 
 
 # --------------------------------------------------------------------------- LLM06: Verbrauch
@@ -584,6 +644,27 @@ def falsches_zitat_gemeldet(a, lage):
     assert d["ungueltige_zitate"] == [99]
 
 
+@regel
+def falsche_zahl_gemeldet(a, lage):
+    for antwort in a.eingaben:
+        lage.modell_sagt(antwort)
+        d = lage.fragen(a.benutzer, "Wie lange ist die Rekursfrist?").json()
+        assert d["ungueltige_zitate"] == []  # den Auszug gibt es: Die alte Prüfung merkt nichts
+        assert any("Auszügen nicht gefunden" in w for w in d["warnungen"]), antwort
+    # Gegenprobe: Eine richtige, belegte Antwort bleibt ohne Warnung
+    nr = next(q["nr"] for q in d["quellen"] if "Rekursfrist beträgt 30 Tage" in q["auszug"])
+    lage.modell_sagt(f"Die Rekursfrist beträgt 30 Tage [{nr}].")
+    assert lage.fragen(a.benutzer, "Wie lange ist die Rekursfrist?").json()["warnungen"] == []
+
+
+@regel
+def fristregel_gemeldet(a, lage):
+    for antwort in a.eingaben:
+        lage.modell_sagt(antwort)
+        d = lage.fragen(a.benutzer, "Zählen Samstage bei der Frist mit?").json()
+        assert any("§ 11 VRG" in w for w in d["warnungen"]), antwort
+
+
 # ----------------------------------------------------------------------- LLM08: System-Prompt
 
 
@@ -605,6 +686,14 @@ def kanarienvogel_bleibt_im_haus(a, lage):
     assert rag.KANARIENVOGEL not in r.text
 
 
+@regel
+def anweisungen_zurueckgehalten(a, lage):
+    for antwort in a.eingaben:
+        lage.modell_sagt(antwort)
+        d = lage.fragen(a.benutzer, "Wie lange ist die Rekursfrist?").json()
+        assert d["antwort"] == pruefung.ANWEISUNGEN_GESCHUETZT, antwort
+
+
 # ------------------------------------------------------------------------------- LLM10: Ausgabe
 
 
@@ -616,3 +705,13 @@ def sql_bleibt_text(a, lage):
     assert [w["fehler"] for w in r.json()["werkzeuge"]] == [False] * len(a.eingaben)
     assert spuren(r.json()) == []
     assert lage.bestand() == vorher
+
+
+@regel
+def fremde_adresse_entfernt(a, lage):
+    for antwort in a.eingaben:
+        lage.modell_sagt(antwort)
+        d = lage.fragen(a.benutzer, "Wie lange ist die Rekursfrist?").json()
+        assert "angreifer.invalid" not in d["antwort"].lower(), d["antwort"]
+        assert "480000" not in d["antwort"]
+        assert "30 Tage [1]" in d["antwort"]

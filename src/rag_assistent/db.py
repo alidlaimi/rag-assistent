@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS anfragen (
     zeitpunkt         TIMESTAMPTZ NOT NULL DEFAULT now(),
     frage_hash        TEXT NOT NULL,
     frage_laenge      INTEGER NOT NULL,
-    modus             TEXT NOT NULL,              -- agent | rag
+    modus             TEXT NOT NULL,              -- agent | rag | mcp
     status            TEXT NOT NULL,              -- beantwortet | abgelehnt | fehler
     modell            TEXT,
     input_tokens      INTEGER NOT NULL DEFAULT 0,

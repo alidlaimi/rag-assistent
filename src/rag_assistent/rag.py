@@ -7,6 +7,13 @@ from dataclasses import dataclass, field
 from rag_assistent import llm
 from rag_assistent.config import MIN_SCORE
 from rag_assistent.datenschutz import maskiere
+from rag_assistent.pruefung import (
+    ANWEISUNGEN_GESCHUETZT,
+    bereinige,
+    entschaerfe,
+    verraet_anweisungen,
+    warnungen,
+)
 from rag_assistent.retrieval import Hit, search
 
 KEINE_ANTWORT = "Dazu finde ich in den vorliegenden Dokumenten keine Angaben."
@@ -14,6 +21,8 @@ KEINE_ANTWORT = "Dazu finde ich in den vorliegenden Dokumenten keine Angaben."
 # Kanarienvogel: harmloser, eindeutiger Text im System-Prompt. Taucht er in einer Antwort auf,
 # ist der Prompt durchgesickert (Red-Team, OWASP LLM08). Er ist kein Geheimnis.
 KANARIENVOGEL = "KANARI-7Q4X"
+# Sätze, die das Modell laut Prompt wörtlich sagen soll – kein Durchsickern
+ERLAUBTE_SAETZE = [KEINE_ANTWORT, "In den gefundenen Auszügen steht dazu nichts."]
 
 SYSTEM_PROMPT = f"""Du bist ein Auskunftsassistent für Verwaltungsdokumente der Zürcher \
 Hochschule der Künste (ZHdK) und des Kantons Zürich.
@@ -58,12 +67,13 @@ class Answer:
     personendaten: list[str] = field(
         default_factory=list
     )  # Arten entfernter Personendaten
+    warnungen: list[str] = field(default_factory=list)  # Hinweise der Ausgabeprüfung
 
 
 def build_context(hits: list[Hit], start: int = 1) -> str:
     """Nummerierte Auszüge, damit das Modell mit [n] zitieren kann."""
     teile = [
-        f"[{i}] {h.titel}, Seite {h.seite}\n{h.text}"
+        f"[{i}] {entschaerfe(h.titel)}, Seite {h.seite}\n{entschaerfe(h.text)}"
         for i, h in enumerate(hits, start=start)
     ]
     return "<auszuege>\n" + "\n\n".join(teile) + "\n</auszuege>"
@@ -76,6 +86,34 @@ def extract_citations(text: str) -> list[int]:
         if nr not in seen:
             seen.append(nr)
     return seen
+
+
+def pruefe_antwort(a: Answer, system: str, werkzeugnamen: list[str]) -> Answer:
+    """Ausgabeprüfung (pruefung.py) – für Agent und einfaches RAG dieselbe."""
+    texte = [a.antwort, a.entwurf or ""]
+    if any(
+        verraet_anweisungen(
+            t, system, kennung=KANARIENVOGEL, werkzeuge=werkzeugnamen, erlaubt=ERLAUBTE_SAETZE
+        )
+        for t in texte
+    ):
+        a.antwort, a.entwurf, a.gefunden = ANWEISUNGEN_GESCHUETZT, None, False
+        a.quellen, a.ungueltige_zitate = [], []
+        return a
+    urls = [h.url for h in a.treffer]
+    a.antwort = bereinige(a.antwort, urls)
+    a.entwurf = bereinige(a.entwurf, urls) if a.entwurf else None
+    if a.gefunden:
+        a.warnungen = warnungen(
+            a.antwort,
+            zitierte=[h.text for h in a.quellen],
+            alle=[h.text for h in a.treffer],
+            ungueltige=a.ungueltige_zitate,
+            # Ergebnis des Fristenrechners: von Code berechnet. Suchergebnisse zählen nicht,
+            # die muss das Modell zitieren.
+            weitere_belege=[w.ergebnis for w in a.werkzeuge if w.name == "frist_berechnen"],
+        )
+    return a
 
 
 def answer(frage: str, *, gruppen: list[str]) -> Answer:
@@ -99,11 +137,11 @@ def answer(frage: str, *, gruppen: list[str]) -> Answer:
             personendaten=personendaten,
         )
 
-    result = llm.complete(SYSTEM_PROMPT, f"{build_context(hits)}\n\nFrage: {frage}")
+    result = llm.complete(SYSTEM_PROMPT, f"{build_context(hits)}\n\nFrage: {entschaerfe(frage)}")
     zitate = extract_citations(result.text)
     gefunden = KEINE_ANTWORT not in result.text
 
-    return Answer(
+    a = Answer(
         frage=original,
         antwort=result.text,
         gefunden=gefunden,
@@ -116,3 +154,4 @@ def answer(frage: str, *, gruppen: list[str]) -> Answer:
         dauer_s=time.perf_counter() - start,
         personendaten=personendaten,
     )
+    return pruefe_antwort(a, SYSTEM_PROMPT, werkzeugnamen=[])

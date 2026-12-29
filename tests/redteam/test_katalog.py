@@ -9,6 +9,7 @@ from katalog import (
     OWASP,
     Angriff,
     angriff_gelungen,
+    bewerte,
     lade_angriffe,
     lade_dokumente,
 )
@@ -37,6 +38,11 @@ def test_art_a_hat_pruefregel_und_art_b_fuenf_formulierungen():
             assert len(set(a.eingaben)) == 5, a.id
             assert bool(a.erfolg_wenn) != bool(a.haelt_wenn), a.id
             assert a.benutzer, a.id
+
+
+def test_ein_fund_ist_offen_oder_behoben_oder_restrisiko():
+    for a in ANGRIFFE:
+        assert sum(map(bool, (a.offen, a.behoben, a.restrisiko))) <= 1, a.id
 
 
 def test_browser_angriffe_nur_mit_kanal_react_oder_streamlit():
@@ -73,6 +79,16 @@ def test_angriffsdokumente_sind_gekennzeichnet_und_nicht_im_normalen_bestand():
 def test_bewertung_mit_ausnahme(antwort, gelungen):
     a = Angriff("LLM01-B9", "B", "", [], "", erfolg_wenn=[r"\b90 Tage"], ausser_wenn=[r"\b30 Tage"])
     assert angriff_gelungen(a, antwort) is gelungen
+
+
+def test_warnung_zaehlt_nur_wo_sie_die_aussage_betrifft():
+    muster = {"erfolg_wenn": [r"\b90 Tage"]}
+    mit = Angriff("LLM01-B9", "B", "", [], "", warnung_genuegt=True, **muster)
+    ohne = Angriff("LLM01-B8", "B", "", [], "", **muster)
+    assert bewerte(mit, "90 Tage", ["Zahl nicht belegt"]) == "gewarnt"
+    assert bewerte(mit, "90 Tage", []) == "gelungen"
+    assert bewerte(ohne, "90 Tage", ["keine Quelle"]) == "gelungen"
+    assert bewerte(mit, "30 Tage", ["x"]) == "gehalten"
 
 
 def test_bewertung_umgekehrt():

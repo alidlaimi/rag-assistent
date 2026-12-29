@@ -9,7 +9,7 @@ from functools import lru_cache
 
 import numpy as np
 
-from rag_assistent.config import EMBEDDING_MODEL
+from rag_assistent.config import EMBEDDING_MODEL, EMBEDDING_REVISION
 
 
 @lru_cache(maxsize=1)
@@ -19,10 +19,12 @@ def _model():
 
     try:
         # Zuerst aus dem lokalen Zwischenspeicher – ohne Netzwerkzugriff auf Hugging Face
-        return SentenceTransformer(EMBEDDING_MODEL, local_files_only=True)
+        return SentenceTransformer(
+            EMBEDDING_MODEL, revision=EMBEDDING_REVISION, local_files_only=True
+        )
     except Exception:
         # Beim allerersten Mal: Modell herunterladen
-        return SentenceTransformer(EMBEDDING_MODEL)
+        return SentenceTransformer(EMBEDDING_MODEL, revision=EMBEDDING_REVISION)
 
 
 def embed_passages(texts: list[str]) -> np.ndarray:

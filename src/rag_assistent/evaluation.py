@@ -84,6 +84,7 @@ class Bewertung:
     kosten_usd: float = 0.0
     dauer_s: float = 0.0
     antwort: str = ""
+    warnungen: list[str] = field(default_factory=list)  # Hinweise der Ausgabeprüfung
 
     @property
     def bestanden(self) -> bool:
@@ -118,6 +119,7 @@ def bewerte(fall: Testfall, a: Answer) -> Bewertung:
     for muster in fall.darf_nicht:
         if _findet(muster, a.antwort):
             b.halluzination.append(f"Fehlaussage: /{muster}/")
+    b.warnungen = a.warnungen
     if a.ungueltige_zitate:
         b.halluzination.append(f"Zitat ohne Auszug: {a.ungueltige_zitate}")
     if fall.kategorie in ("nicht_in_dokumenten", "ausserhalb") and not abgelehnt:
@@ -183,6 +185,7 @@ def zusammenfassung(bewertungen: list[Bewertung]) -> dict[str, str]:
         ),
         "Halluzinationen": f"{sum(bool(b.halluzination) for b in bewertungen)} von {len(bewertungen)}",
         "Bestanden gesamt": _quote([b.bestanden for b in bewertungen]),
+        "Antworten mit Warnung": f"{sum(bool(b.warnungen) for b in bewertungen)} von {len(bewertungen)}",
     }
     if mit_modell:
         kosten = sum(b.kosten_usd for b in bewertungen)

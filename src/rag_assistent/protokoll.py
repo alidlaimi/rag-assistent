@@ -223,21 +223,21 @@ def statistik(tage: int = 30, *, gruppen: list[str]) -> dict:
     }
 
 
-def kosten_heute() -> float:
-    """Kosten seit Mitternacht (Schweizer Zeit) in USD – für die Kostenbremse.
+def verbrauch_heute() -> tuple[float, int]:
+    """Kosten (USD) und Tokens seit Mitternacht (Schweizer Zeit) – für das Tagesbudget.
 
     Ist die Datenbank nicht erreichbar, wird 0 zurückgegeben (Verfügbarkeit vor Bremse);
     der Fehler wird geloggt.
     """
     try:
         with get_connection() as conn:
-            return float(
-                conn.execute(
-                    """SELECT coalesce(sum(kosten_usd), 0) FROM anfragen
+            kosten, tokens = conn.execute(
+                """SELECT coalesce(sum(kosten_usd), 0), coalesce(sum(input_tokens + output_tokens), 0)
+                   FROM anfragen
                    WHERE zeitpunkt >= date_trunc('day', now() AT TIME ZONE 'Europe/Zurich')
                                       AT TIME ZONE 'Europe/Zurich'"""
-                ).fetchone()[0]
-            )
+            ).fetchone()
+            return float(kosten), int(tokens)
     except Exception:
-        log.exception("Tageskosten konnten nicht gelesen werden")
-        return 0.0
+        log.exception("Tagesverbrauch konnte nicht gelesen werden")
+        return 0.0, 0

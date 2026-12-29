@@ -44,6 +44,9 @@ spec:
             - name: POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef: { name: rag-geheimnisse, key: POSTGRES_PASSWORD }
+            - name: PROTOKOLL_SALT   # Suchen werden protokolliert (Prüfsumme statt Suchbegriff)
+              valueFrom:
+                secretKeyRef: { name: rag-geheimnisse, key: PROTOKOLL_SALT }
             - { name: HF_HUB_OFFLINE, value: "1" }
             - { name: TRANSFORMERS_OFFLINE, value: "1" }
             # PyTorch sieht sonst alle Kerne des Rechners – siehe api.yaml

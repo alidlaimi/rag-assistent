@@ -25,6 +25,8 @@ button:disabled { opacity: 0.6; cursor: wait; }
 .frage { font-weight: 600; }
 .text { white-space: pre-wrap; margin-top: 0; }
 .hinweis { background: #eef4ff; border-left: 4px solid #1f4e8c; padding: 0.5rem 0.75rem; }
+.warnung { background: #fff4e0; border-left: 4px solid #b45309; padding: 0.25rem 0.75rem; margin: 0.5rem 0; }
+.warnung p { margin: 0.25rem 0; }
 .fehler { color: #a11d1d; }
 .laedt { color: #4a5263; font-style: italic; }
 .quellen ul { padding-left: 1rem; }

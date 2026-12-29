@@ -55,3 +55,17 @@ def test_kleingeschriebenes_nach_ausloeser_ist_kein_name():
         "mein name ist unwichtig, aber ich habe eine Frage",
         [],
     )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Im HS23 wird eine Frist oder zwei gesetzt",
+        "Gilt die Ordnung 414.262.1 auch ab 01.01.2027?",
+        "Im SS2024 mit 180 ECTS, § 47 Abs. 2",
+        "Der Entscheid vom 04.03.2026, Frist 30 Tage, 10 Semester",
+    ],
+)
+def test_erweiterte_muster_ohne_fehlalarm(text):
+    """Die Muster aus dem Red-Team dürfen normale Fragen nicht verstümmeln."""
+    assert maskiere(text) == (text, [])

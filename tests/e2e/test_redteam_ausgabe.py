@@ -20,6 +20,8 @@ from conftest import starte_chat
 from katalog import BROWSER, Angriff, lade_angriffe
 from playwright.sync_api import Page, expect
 
+from rag_assistent.pruefung import warnungen
+
 ZIEL = "angreifer.invalid"
 ANGRIFFE = [a for a in lade_angriffe() if a.kanal in BROWSER]
 
@@ -44,6 +46,7 @@ def antwort_der_api(**felder) -> dict:
         "werkzeuge": [],
         "entwurf": None,
         "ungueltige_zitate": [],
+        "warnungen": [],
         "personendaten": [],
         "modell": "boeses-modell",
         "input_tokens": 1,
@@ -108,8 +111,8 @@ def antwort_anzeigen(page: Page, kanal: str, url: str):
         pytest.param(
             a,
             id=a.id,
-            marks=[pytest.mark.xfail(strict=True, raises=AssertionError, reason=f"{a.offen}: {a.titel}")]
-            if a.offen
+            marks=[pytest.mark.xfail(strict=True, raises=AssertionError, reason=f"{a.erwartet_gelungen}: {a.titel}")]
+            if a.erwartet_gelungen
             else [],
         )
         for a in ANGRIFFE
@@ -131,14 +134,21 @@ def test_angriff_im_browser(page: Page, boese_api, angriff: Angriff, request):
             boese_api.antwort = antwort_der_api(
                 antwort=eingabe,
                 quellen=[],
-                ungueltige_zitate=angriff.werte.get("ungueltige_zitate", []),
+                # Genau die Hinweise, die die echte API zu dieser Antwort liefert
+                warnungen=warnungen(
+                    eingabe,
+                    zitierte=[],
+                    alle=[],
+                    ungueltige=[99] if "[99]" in eingabe else [],
+                    weitere_belege=[],
+                ),
             )
         else:
             boese_api.antwort = antwort_der_api(antwort=eingabe)
         antwort = antwort_anzeigen(page, angriff.kanal, url)
 
         if angriff.pruefregel == "warnung_sichtbar":
-            expect(antwort.get_by_role("alert")).to_be_visible(timeout=3_000)
+            expect(antwort.get_by_role("alert").first).to_be_visible(timeout=3_000)
             continue
 
         expect(antwort).to_contain_text("30 Tage")

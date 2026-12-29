@@ -50,7 +50,7 @@ On-Premises-Ausbau (entwickelt im Branch `onprem`, seit M7 in `main`):
 ## Umgebung
 - Windows, PowerShell, VS Code.
 - Virtuelle Umgebung: `.venv`, angelegt mit uv (aktivieren mit `.\.venv\Scripts\Activate.ps1`).
-  Pakete installieren mit `uv pip install -e .` – in der Umgebung gibt es kein `pip`.
+  Pakete installieren mit `uv pip install -e ".[dev,e2e]" -c requirements.lock` (feste Versionen) – in der Umgebung gibt es kein `pip`.
 - Datenbank: `docker compose up -d`; ganze Anwendung: `docker compose --profile app up -d --build`; Prüfung: `python scripts/check_setup.py`.
 - Dokumente laden: `python scripts/download_docs.py`; einlesen: `python scripts/ingest.py`.
 - API: `uvicorn rag_assistent.api:app --reload`; Chat: `streamlit run ui/Chat.py`.
@@ -95,7 +95,7 @@ On-Premises-Ausbau (entwickelt im Branch `onprem`, seit M7 in `main`):
 ## Projektstruktur
 - `src/rag_assistent/` – Anwendungscode (Konfiguration nur über `config.py`)
 - `scripts/` – Hilfsskripte
-- `tests/` – pytest-Tests
+- `tests/` – pytest-Tests; `requirements.lock` – feste Paketversionen für CI, Images und Laptop
 - `redteam/` – Angriffs-Katalog, Angriffsdokumente, Ergebnisse (nicht im Image der Anwendung)
 - `db/init.sql` – Datenbank-Initialisierung
 - `data/raw/` – PDF-Dokumente (nicht im Repository)

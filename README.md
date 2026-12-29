@@ -372,7 +372,7 @@ copy .env.example .env          # API-Schlüssel, DB-Passwort und PROTOKOLL_SALT
 docker compose up -d            # PostgreSQL mit pgvector
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -e ".[dev,e2e]"      # e2e: Playwright; ohne E2E-Tests reicht ".[dev]"
+pip install -e ".[dev,e2e]" -c requirements.lock   # feste Versionen; ohne E2E-Tests reicht ".[dev]"
 python -m playwright install chromium
 python scripts/check_setup.py   # Konfiguration und Datenbank prüfen
 python scripts/download_docs.py # PDFs gemäss data/sources.csv laden (mit Textebenen-Prüfung)

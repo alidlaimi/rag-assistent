@@ -31,6 +31,7 @@ export interface Antwort {
   werkzeuge: Werkzeug[];
   entwurf: string | null;
   ungueltige_zitate: number[];
+  warnungen: string[]; // Hinweise der Ausgabeprüfung in der API
   personendaten: string[];
   modell: string;
   input_tokens: number;

@@ -14,28 +14,41 @@ Grundsätze:
 - Anmeldung pro Sitzung über ein Bearer-Token. Ohne gültiges Token antwortet der Server mit
   401, bevor irgendein Werkzeug läuft. Die Gruppen kommen aus der Anmeldung, nie aus den
   Argumenten des Werkzeugs.
+- Begrenzt und protokolliert wie die API: Länge des Suchbegriffs, Aufrufe pro Person und
+  Minute, ein Protokolleintrag pro Suche (ohne Suchbegriff).
 - Kein Sprachmodell: Der Server liefert nur Auszüge. Für die Vorführung den MCP Inspector
   verwenden, keinen Cloud-Client – sonst verliessen die Auszüge das eigene Netz.
 """
 
 import os
+import time
+from typing import Annotated
 
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.provider import AccessToken
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
+from pydantic import Field
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse
 
+from rag_assistent import protokoll
 from rag_assistent.benutzer import anmelden
+from rag_assistent.config import MAX_FRAGE_ZEICHEN, MCP_RATE_LIMIT_PRO_MINUTE
 from rag_assistent.datenschutz import maskiere
+from rag_assistent.limits import RateLimit
+from rag_assistent.rag import Answer
 from rag_assistent.retrieval import search
 
 MCP_PORT = int(os.getenv("MCP_PORT", "8001"))
 MCP_HOST = os.getenv("MCP_HOST", "127.0.0.1")
 MCP_ADRESSE = os.getenv("MCP_ADRESSE", f"http://127.0.0.1:{MCP_PORT}/mcp")
+
+
+_rate_limit = RateLimit()
 
 
 class TestbenutzerToken:
@@ -83,7 +96,9 @@ server = MCPServer(
         openWorldHint=False,  # greift nicht aufs Internet zu
     )
 )
-def dokumente_durchsuchen(suchbegriff: str) -> list[dict]:
+def dokumente_durchsuchen(
+    suchbegriff: Annotated[str, Field(max_length=MAX_FRAGE_ZEICHEN)],
+) -> list[dict]:
     """Sucht in den Dokumenten, die der angemeldete Benutzer sehen darf.
 
     Liefert die passendsten Abschnitte mit Titel, Seite und Text. Kurze, präzise
@@ -92,8 +107,19 @@ def dokumente_durchsuchen(suchbegriff: str) -> list[dict]:
     zugang = get_access_token()
     if zugang is None:  # kann hinter der Token-Prüfung nicht vorkommen – trotzdem nie "alles"
         raise PermissionError("Nicht angemeldet")
+    if not _rate_limit.erlaubt(zugang.client_id, MCP_RATE_LIMIT_PRO_MINUTE):
+        raise ToolError("Zu viele Suchen. Bitte in einer Minute erneut versuchen.")
     gruppen = list(zugang.claims["gruppen"])
-    text, _ = maskiere(suchbegriff)  # keine Personendaten in die Suche
+    start = time.perf_counter()
+    text, personendaten = maskiere(suchbegriff)  # keine Personendaten in die Suche
+    treffer = search(text, gruppen=gruppen)
+    # Gleiches Protokoll wie die API: Länge und Prüfsumme statt Suchbegriff
+    ergebnis = Answer(
+        frage="", antwort="", gefunden=bool(treffer), treffer=treffer, personendaten=personendaten
+    )
+    protokoll.schreibe(
+        protokoll.eintrag(suchbegriff, "mcp", ergebnis, dauer_s=time.perf_counter() - start)
+    )
     return [
         {
             "titel": h.titel,
@@ -102,7 +128,7 @@ def dokumente_durchsuchen(suchbegriff: str) -> list[dict]:
             "aehnlichkeit": round(h.score, 3),
             "text": h.text,
         }
-        for h in search(text, gruppen=gruppen)
+        for h in treffer
     ]
 
 

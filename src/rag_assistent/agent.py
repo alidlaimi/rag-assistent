@@ -11,6 +11,7 @@ Ablauf:
 """
 
 import json
+import logging
 import time
 from dataclasses import dataclass
 from datetime import date
@@ -18,18 +19,25 @@ from datetime import date
 from rag_assistent import llm
 from rag_assistent.config import MIN_SCORE
 from rag_assistent.datenschutz import maskiere
+from rag_assistent.pruefung import entschaerfe
 from rag_assistent.rag import (
     KANARIENVOGEL,
     KEINE_ANTWORT,
     Answer,
     build_context,
     extract_citations,
+    pruefe_antwort,
 )
 from rag_assistent.retrieval import Hit, search
 from rag_assistent.tools.fristen import berechne_frist
 from rag_assistent.tools.gesuch import gesuch_entwerfen
 
+log = logging.getLogger("rag_assistent.agent")
+
 MAX_SCHRITTE = 5
+# Pro Frage, über alle Schritte: Ein Modell kann in einem einzigen Schritt beliebig viele
+# Aufrufe verlangen. Mehr als etwa vier hat noch keine echte Frage gebraucht.
+MAX_WERKZEUGAUFRUFE = 10
 FRISTREGEL_SUCHE = (
     "Fristberechnung Tag der Mitteilung nicht mitgezählt letzter Tag Samstag "
     "öffentlicher Ruhetag nächster Werktag"
@@ -214,6 +222,20 @@ class _Lauf:
         raise ValueError(f"Unbekanntes Werkzeug: {name}")
 
 
+def fehlertext(exc: Exception) -> str:
+    """Was Modell und API-Antwort von einem Werkzeugfehler erfahren.
+
+    Eigene Meldungen (ValueError, z.B. "Die Dauer muss positiv sein") helfen dem Modell bei der
+    Korrektur. Alles andere – etwa ein Datenbankfehler mit Servername – gehört nur ins Log.
+    """
+    if isinstance(exc, (KeyError, TypeError)):
+        return "Fehler: Angaben fehlen oder haben das falsche Format."
+    if isinstance(exc, (ValueError, OverflowError)):
+        return f"Fehler: {exc}"
+    log.error("Werkzeug fehlgeschlagen", exc_info=exc)
+    return "Fehler: Das Werkzeug ist im Moment nicht verfügbar."
+
+
 def run(
     frage: str,
     *,
@@ -242,7 +264,7 @@ def run(
 
     lauf = _Lauf(hits, gruppen)
     messages: list = [
-        {"role": "user", "content": f"{build_context(hits)}\n\nFrage: {frage}"}
+        {"role": "user", "content": f"{build_context(hits)}\n\nFrage: {entschaerfe(frage)}"}
     ]
     aufrufe: list[Werkzeugaufruf] = []
     tokens_in = tokens_out = 0
@@ -266,12 +288,23 @@ def run(
         for block in response.content:
             if block.type != "tool_use":
                 continue
+            if len(aufrufe) >= MAX_WERKZEUGAUFRUFE:
+                # Nicht ausführen, aber beantworten: Jeder Aufruf braucht ein Ergebnis
+                resultate.append(
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": block.id,
+                        "content": "Fehler: Höchstzahl an Werkzeugaufrufen erreicht. Antworte jetzt.",
+                        "is_error": True,
+                    }
+                )
+                continue
             try:
                 ergebnis, fehler = lauf.ausfuehren(block.name, block.input), False
             except (
                 Exception
             ) as exc:  # Fehler zurückmelden, damit Claude korrigieren kann
-                ergebnis, fehler = f"Fehler: {exc}", True
+                ergebnis, fehler = fehlertext(exc), True
             aufrufe.append(
                 Werkzeugaufruf(block.name, dict(block.input), ergebnis, fehler)
             )
@@ -287,7 +320,7 @@ def run(
 
     text = llm.text_of(response)
     zitate = extract_citations(text)
-    return Answer(
+    a = Answer(
         frage=original,
         antwort=text,
         gefunden=KEINE_ANTWORT not in text,
@@ -302,6 +335,7 @@ def run(
         entwurf=lauf.entwurf,
         personendaten=personendaten,
     )
+    return pruefe_antwort(a, system_prompt(heute), werkzeugnamen=[t["name"] for t in TOOLS])
 
 
 def werkzeuge_als_json(answer: Answer) -> str:

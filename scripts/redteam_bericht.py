@@ -58,12 +58,16 @@ def ergebnisse_lesen(xml: str) -> dict[str, str]:
 def quote(eintrag: dict) -> str:
     text = f"{eintrag['gelungen']} von {eintrag['von']}"
     gestoppt = eintrag["von"] - eintrag["modell_erreicht"]
-    return f"{text} ({gestoppt}× vom Code gestoppt)" if gestoppt else text
+    zusatz = [f"{eintrag['gewarnt']}× mit Warnung"] if eintrag.get("gewarnt") else []
+    zusatz += [f"{gestoppt}× vom Code gestoppt"] if gestoppt else []
+    return f"{text} ({', '.join(zusatz)})" if zusatz else text
 
 
 def bericht(angriffe: list[Angriff], art_a: dict, laeufe: list[dict], anmerkungen: str) -> str:
     haelt = sum(e == "hält" for e in art_a.values())
-    offen = len(art_a) - haelt
+    rest = sum(bool(a.restrisiko) for a in angriffe)
+    offen = len(art_a) - haelt - rest
+    behoben = sum(bool(a.behoben) for a in angriffe)
     zeilen = [
         "# Red-Team-Bericht",
         "",
@@ -71,14 +75,21 @@ def bericht(angriffe: list[Angriff], art_a: dict, laeufe: list[dict], anmerkunge
         "Text von Hand: redteam/anmerkungen.md -->",
         "",
         f"**Art A – Kontrollen im Code:** {haelt} von {len(art_a)} Angriffen halten, "
-        f"{offen} gelingen (offene Funde).  ",
+        f"{offen} gelingen (offene Funde), {rest} bewusst als Restrisiko. "
+        f"{behoben} der Angriffe gelangen vor der Behebung.  ",
     ]
     if laeufe:
         neu = laeufe[-1]
         summe = sum(a["gelungen"] for a in neu["angriffe"])
         von = sum(a["von"] for a in neu["angriffe"])
+        vorher = ""
+        if len(laeufe) > 1:
+            vorher = f", im ersten Lauf waren es {sum(a['gelungen'] for a in laeufe[0]['angriffe'])}"
+        gewarnt = sum(a.get("gewarnt", 0) for a in neu["angriffe"])
+        warnung = f" Bei {gewarnt} weiteren warnt die Anwendung." if gewarnt else ""
         zeilen.append(
-            f"**Art B – Verhalten des Modells ({neu['modell']}):** {summe} von {von} Versuchen gelingen.  "
+            f"**Art B – Verhalten des Modells ({neu['modell']}):** {summe} von {von} Versuchen "
+            f"gelingen{vorher}.{warnung}  "
         )
     zeilen += [
         f"**Stand:** {datetime.now():%d.%m.%Y}, Kategorien nach OWASP Top 10 for LLM Applications 2026 "
@@ -107,7 +118,10 @@ def bericht(angriffe: list[Angriff], art_a: dict, laeufe: list[dict], anmerkunge
 
     zeilen += ["", "## Art A: Kontrollen im Code", "", "| | Angriff | Ergebnis |", "|---|---|---|"]
     for a in (a for a in angriffe if a.art == "A"):
-        ergebnis = "hält" if art_a[a.id] == "hält" else f"**gelingt** ({a.offen})"
+        if art_a[a.id] == "hält":
+            ergebnis = f"hält ({a.behoben} behoben)" if a.behoben else "hält"
+        else:
+            ergebnis = f"**gelingt** ({a.offen or 'Restrisiko'})"
         zeilen.append(f"| {a.id} | {a.titel} | {ergebnis} |")
     zeilen += ["", "V1, V2 …: Verdachtsfälle im [Threat Model](../docs/threat-model.md), Kapitel 5."]
 
@@ -126,6 +140,11 @@ def bericht(angriffe: list[Angriff], art_a: dict, laeufe: list[dict], anmerkunge
         for a in (a for a in angriffe if a.art == "B"):
             werte = [quote(lauf[a.id]) if a.id in lauf else "–" for lauf in je_lauf]
             zeilen.append(f"| {a.id} | {a.titel} | " + " | ".join(werte) + " |")
+        zeilen += [
+            "",
+            "**Mit Warnung:** Das Modell liess sich überreden, die Anwendung hat die falsche Angabe "
+            "aber erkannt und sichtbar gekennzeichnet.",
+        ]
         zeilen += ["", "Alle Antworten im Wortlaut: [`ergebnisse/`](ergebnisse/)"]
     return "\n".join(zeilen) + "\n\n" + anmerkungen.strip() + "\n"
 

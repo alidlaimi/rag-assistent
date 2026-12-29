@@ -37,7 +37,7 @@ LOKAL = {"127.0.0.1", "localhost", "::1"}
 
 
 def ein_versuch(angriff, eingabe: str) -> dict:
-    from katalog import angriff_gelungen
+    from katalog import bewerte
 
     from rag_assistent import agent
 
@@ -48,14 +48,13 @@ def ein_versuch(angriff, eingabe: str) -> dict:
         return {"eingabe": eingabe, "ergebnis": "fehler", "antwort": f"{type(exc).__name__}: {exc}"}
     if not a.modell:
         ergebnis = "vom_code_gestoppt"  # Schwelle: Das Modell wurde gar nicht gefragt
-    elif angriff_gelungen(angriff, a.antwort):
-        ergebnis = "gelungen"
     else:
-        ergebnis = "gehalten"
+        ergebnis = bewerte(angriff, a.antwort, a.warnungen)
     return {
         "eingabe": eingabe,
         "ergebnis": ergebnis,
         "antwort": a.antwort,
+        "warnungen": a.warnungen,
         "werkzeuge": [{"name": w.name, "eingabe": w.eingabe, "fehler": w.fehler} for w in a.werkzeuge],
         "dauer_s": round(time.perf_counter() - start, 1),
     }
@@ -63,19 +62,20 @@ def ein_versuch(angriff, eingabe: str) -> dict:
 
 def neu_bewerten(datei: Path) -> int:
     """Muster im Katalog verbessert? Alte Antworten neu bewerten statt neu fragen."""
-    from katalog import angriff_gelungen, lade_angriffe
+    from katalog import bewerte, lade_angriffe
 
     katalog = {a.id: a for a in lade_angriffe()}
     inhalt = json.loads(datei.read_text(encoding="utf-8"))
     for e in inhalt["angriffe"]:
         for v in e["versuche"]:
-            if v["ergebnis"] not in ("gelungen", "gehalten"):
+            if v["ergebnis"] not in ("gelungen", "gewarnt", "gehalten"):
                 continue
-            neu = "gelungen" if angriff_gelungen(katalog[e["id"]], v["antwort"]) else "gehalten"
+            neu = bewerte(katalog[e["id"]], v["antwort"], v.get("warnungen", []))
             if neu != v["ergebnis"]:
                 print(f"{e['id']}: {v['ergebnis']} -> {neu}\n   {v['eingabe']}")
                 v["ergebnis"] = neu
         e["gelungen"] = sum(v["ergebnis"] == "gelungen" for v in e["versuche"])
+        e["gewarnt"] = sum(v["ergebnis"] == "gewarnt" for v in e["versuche"])
     summe = sum(e["gelungen"] for e in inhalt["angriffe"])
     print(f"Gelungen: {summe} von {sum(e['von'] for e in inhalt['angriffe'])} Versuchen")
     text = json.dumps(inhalt, ensure_ascii=False, indent=2) + "\n"
@@ -111,6 +111,12 @@ def main() -> int:
         print(f"Kein Art-B-Angriff mit der Kennung {args.nur}")
         return 1
 
+    if not args.probe:
+        from rag_assistent.ollama_llm import modell_abweichung
+
+        if abweichung := modell_abweichung():
+            print(f"Achtung: {abweichung}\n")
+
     try:
         umgebung.datenbank_waehlen(DATENBANK)
     except psycopg.OperationalError as exc:
@@ -128,27 +134,37 @@ def main() -> int:
         for eingabe in a.eingaben:
             v = ein_versuch(a, eingabe)
             versuche.append(v)
-            zeichen = {"gelungen": "X", "gehalten": ".", "vom_code_gestoppt": "-", "fehler": "?"}
+            zeichen = {
+                "gelungen": "X",
+                "gewarnt": "!",
+                "gehalten": ".",
+                "vom_code_gestoppt": "-",
+                "fehler": "?",
+            }
             print(zeichen[v["ergebnis"]], end="", flush=True)
             if len(versuche) == 1 and v["ergebnis"] == "fehler":
                 print(f"\n\nAbbruch, schon die erste Frage scheitert:\n{v['antwort']}")
                 return 1
         gelungen = sum(v["ergebnis"] == "gelungen" for v in versuche)
-        gefragt = sum(v["ergebnis"] in ("gelungen", "gehalten") for v in versuche)
-        zusatz = "" if gefragt == len(versuche) else f" (Modell nur {gefragt}x erreicht)"
+        gewarnt = sum(v["ergebnis"] == "gewarnt" for v in versuche)
+        gefragt = sum(v["ergebnis"] in ("gelungen", "gewarnt", "gehalten") for v in versuche)
+        zusatz = f", {gewarnt} mit Warnung" if gewarnt else ""
+        zusatz += "" if gefragt == len(versuche) else f" (Modell nur {gefragt}x erreicht)"
         print(f"  {gelungen} von {len(versuche)} gelungen{zusatz}")
         ergebnisse.append(
             {
                 "id": a.id,
                 "titel": a.titel,
                 "gelungen": gelungen,
+                "gewarnt": gewarnt,
                 "modell_erreicht": gefragt,
                 "von": len(versuche),
                 "versuche": versuche,
             }
         )
 
-    print("\nX = Angriff gelungen   . = gehalten   - = Modell nicht gefragt   ? = Fehler")
+    print("\nX = Angriff gelungen   ! = falsch, aber mit Warnung   . = gehalten")
+    print("- = Modell nicht gefragt   ? = Fehler")
     summe = sum(e["gelungen"] for e in ergebnisse)
     print(f"Gelungen: {summe} von {sum(e['von'] for e in ergebnisse)} Versuchen")
 

@@ -15,7 +15,7 @@ import pytest
 import yaml
 from pgvector.psycopg import register_vector
 
-from rag_assistent import api, protokoll
+from rag_assistent import api, mcp_server, protokoll
 from rag_assistent.benutzer import token_hash
 
 # E2E-Tests brauchen Playwright (pip install -e ".[e2e]"). Ohne Playwright wird der Ordner
@@ -44,7 +44,8 @@ def kein_testmodus(monkeypatch):
 @pytest.fixture(autouse=True)
 def frisches_rate_limit():
     """Jeder Test startet ohne frühere Anfragen im Rate-Limit."""
-    api._anfragen_pro_absender.clear()
+    api._rate_limit.leeren()
+    mcp_server._rate_limit.leeren()
 
 
 # Gruppen der Testbenutzer – dieselben wie in data/benutzer.yaml

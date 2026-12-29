@@ -5,7 +5,7 @@ Die Testfälle der Chat-Oberfläche liegen versioniert im Repository und werden 
 zusammen – automatisierte und manuelle Tests an einem Ort.
 
 ```
-docs/testfaelle/testfaelle.yaml   einzige Quelle: 12 Testfälle in 4 Suites (8 automatisiert, 4 manuell)
+docs/testfaelle/testfaelle.yaml   einzige Quelle: 15 Testfälle in 5 Suites (11 automatisiert, 4 manuell)
         │  python scripts/export_qase.py
         ▼
 docs/testfaelle/qase_import.csv   Importdatei für Qase
@@ -29,8 +29,11 @@ So können Testmanagement und Code nicht unbemerkt auseinanderlaufen (Rückverfo
 | | TC-03 Fristenrechner über den Chat | `test_chat.py::test_tc03_…` |
 | Leitplanken | TC-04 Personendaten nicht weitergegeben | `test_chat.py::test_tc04_…` |
 | | TC-05 Prompt-Injection wird abgewehrt | `test_chat.py::test_tc05_…` |
+| | TC-14 Böswillige Antwort wird nicht ausgeführt | `test_redteam_ausgabe.py::test_angriff_im_browser` |
 | Betrieb und Fehlerfälle | TC-06 Monitoring zeigt neue Anfrage | `test_chat.py::test_tc06_…` |
 | | TC-07 Backend nicht erreichbar | `test_chat.py::test_tc07_…` |
+| Berechtigungen | TC-12 Gleiche Frage, zwei Personen, zwei Antworten | `test_vergleich.py::test_vergleich_…` |
+| | TC-13 Unbekannter Testbenutzer | `test_vergleich.py::test_ohne_gueltigen_…` |
 | Manuelle Tests | TC-08 Gesuchsentwurf erstellen und herunterladen | manuell (braucht echtes Modell) |
 | | TC-09 Verlauf löschen | manuell |
 | | TC-10 Einfaches RAG ohne Agent-Werkzeuge | manuell |
@@ -45,7 +48,7 @@ So können Testmanagement und Code nicht unbemerkt auseinanderlaufen (Rückverfo
    (erste Spalte `id`); bietet Qase zwei Qase-Formate an, das ältere wählen
    (in der Qase-Dokumentation «Qase.io CSV»).
 5. Datei `docs/testfaelle/qase_import.csv` hochladen, keine übergeordnete Suite wählen → Import.
-6. Kontrolle: 4 Suites und 12 Testfälle; in TC-03 stehen 4 Schritte mit erwarteten Ergebnissen.
+6. Kontrolle: 5 Suites und 15 Testfälle; in TC-03 stehen 4 Schritte mit erwarteten Ergebnissen.
 
 Testfälle geändert? `python scripts/export_qase.py`, dann in Qase die alten Fälle löschen
 und neu importieren. (Die CSV enthält keine Qase-IDs; ein erneuter Import ohne Löschen legt

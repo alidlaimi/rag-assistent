@@ -87,6 +87,9 @@ On-Premises-Ausbau (entwickelt im Branch `onprem`, seit M7 in `main`):
   - Red-Team, Kontrollen im Code (Datenbank muss laufen): `pytest tests/redteam -rx` (-rx zeigt offene Funde);
     im Browser: `pytest -m e2e tests/e2e/test_redteam_ausgabe.py -rx`
   - Red-Team gegen das lokale Modell: `python scripts/redteam_lokal.py` (Katalog: `redteam/angriffe.yaml`)
+  - Red-Team-Bericht aus echten Läufen erzeugen: `python scripts/redteam_bericht.py` -> `redteam/bericht.md`
+    (Text von Hand nur in `redteam/anmerkungen.md`)
+  - Bekannte Lücken in Paketen: `uvx pip-audit --path .venv\Lib\site-packages --ignore-vuln CVE-2026-137940`
   - Für Messungen mit dem lokalen Modell: Laptop am Netz, Energiemodus «Beste Leistung».
 
 ## Projektstruktur

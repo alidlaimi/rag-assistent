@@ -37,6 +37,18 @@ def frage_stellen(frage: str, mit_agent: bool, token: str) -> dict:
     return response.json()
 
 
+def nur_text(text: str) -> str:
+    """Antwort, Frage und Auszüge sind fremder Text: anzeigen, aber nicht als Markdown ausführen.
+
+    Streamlit lädt sonst ein Bild wie ![x](https://…) ohne Klick – samt Daten in der Adresse.
+    Zuerst der Backslash: Sonst hebt ein mitgeschickter den Schutz wieder auf. Fett und Listen
+    funktionieren weiterhin.
+    """
+    for zeichen in "\\[]<>$`":
+        text = text.replace(zeichen, "\\" + zeichen)
+    return text.replace("://", ":\u200b//")  # keine automatischen Links
+
+
 def antwort_anzeigen(daten: dict, nr: int) -> None:
     """Zeigt eine Antwort an; `nr` macht die Schlüssel der Knöpfe eindeutig."""
     if daten.get("personendaten"):
@@ -45,7 +57,9 @@ def antwort_anzeigen(daten: dict, nr: int) -> None:
             + ", ".join(daten["personendaten"])
             + ". Bitte keine Personendaten eingeben."
         )
-    st.markdown(daten["antwort"])
+    st.markdown(nur_text(daten["antwort"]))
+    for warnung in daten["warnungen"]:
+        st.warning(warnung, icon="⚠️")
     if not daten["gefunden"]:
         st.caption(
             "Dieser Assistent beantwortet nur Fragen zu den hinterlegten Dokumenten: "
@@ -72,14 +86,11 @@ def antwort_anzeigen(daten: dict, nr: int) -> None:
     if zitiert:
         with st.expander(f"📚 Quellen ({len(zitiert)})"):
             for q in zitiert:
-                stelle = f"{q['titel']}, Seite {q['seite']}"
+                stelle = f"{nur_text(q['titel'])}, Seite {q['seite']}"
                 # Erfundene interne Testdokumente haben keinen Link
                 link = f"[{stelle}]({q['url']})" if q["url"] else stelle
                 st.markdown(f"**[{q['nr']}]** {link}")
-                st.caption(q["auszug"][:400] + "…")
-
-    if daten["ungueltige_zitate"]:
-        st.warning(f"Zitate ohne passenden Auszug: {daten['ungueltige_zitate']}")
+                st.caption(nur_text(q["auszug"][:400]) + "…")
 
     werkzeuge = ", ".join(w["name"] for w in daten["werkzeuge"]) or "keine"
     if daten["modell"]:
@@ -122,7 +133,7 @@ st.session_state.setdefault("verlauf", [])
 for nr, eintrag in enumerate(st.session_state.verlauf):
     with st.chat_message(eintrag["rolle"]):
         if eintrag["rolle"] == "user":
-            st.markdown(eintrag["text"])
+            st.markdown(nur_text(eintrag["text"]))
         else:
             antwort_anzeigen(eintrag["daten"], nr)
 
@@ -132,7 +143,7 @@ frage = eingabe or st.session_state.pop("vorgabe", None)
 if frage:
     st.session_state.verlauf.append({"rolle": "user", "text": frage})
     with st.chat_message("user"):
-        st.markdown(frage)
+        st.markdown(nur_text(frage))
     with st.chat_message("assistant"):
         try:
             with st.spinner("Suche in den Dokumenten …"):

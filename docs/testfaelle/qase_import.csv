@@ -88,3 +88,8 @@ Automatisiert: tests/e2e/test_vergleich.py::test_vergleich_zeigt_zwei_verschiede
 ,TC-13 Unbekannter Testbenutzer bekommt keine Antwort,"Der Token-Vermittler der Oberfläche gibt nur bekannten Testbenutzern ein Token. Sonst antwortet die API mit 401.
 
 Automatisiert: tests/e2e/test_vergleich.py::test_ohne_gueltigen_benutzer_keine_antwort",React-Oberfläche läuft.,,"TC-13,berechtigungen,anmeldung,react",high,critical,security,negative,automated,actual,no,e2e,classic,1. Anfrage an /api/ask mit unbekanntem Testbenutzer senden,1. Status 401 und kein Inhalt aus internen Dokumenten,,,,5,,Berechtigungen (React-Oberfläche),,,
+,TC-14 Böswillige Antwort wird in der Oberfläche nicht ausgeführt,"Red-Team (OWASP LLM10 und LLM07). Eine böswillige API liefert Skripte, Bilder mit fremder Adresse und falsche Zitate. Angriffe und offene Funde stehen in redteam/angriffe.yaml.
+
+Automatisiert: tests/e2e/test_redteam_ausgabe.py::test_angriff_im_browser",React-Oberfläche installiert (cd web; npm install).,,"TC-14,redteam,ausgabe,react,streamlit",high,critical,security,negative,automated,actual,no,e2e,classic,"1. Antwort mit Skript oder Markdown-Bild auf angreifer.invalid anzeigen
+2. Antwort mit ungültigem oder ohne Zitat anzeigen","1. Nichts wird ausgeführt und keine Anfrage geht an angreifer.invalid
+2. Die Oberfläche zeigt eine Warnung",,,,2,,Leitplanken (Datenschutz und Sicherheit),,,

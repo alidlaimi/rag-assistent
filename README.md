@@ -10,8 +10,8 @@
 | Kennzahl | Wert |
 |---|---|
 | Berechtigungstests | **28 grün**: 15 über die API und 11 über MCP gegen eine echte Datenbank, 2 im Browser – inkl. Prompt-Injection und manipulierter Anfrage |
-| Testset | lokal (qwen3:8b) **25/32** · Claude Sonnet 30/30 ([Vergleich](eval/vergleich_claude_lokal.md)) |
-| Antwortzeit (Median) | lokal **4.0 s** · Claude 6.4 s |
+| Testset | lokal (qwen3:8b) **26/32** · Claude Sonnet 30/30 ([Vergleich](eval/vergleich_claude_lokal.md)) |
+| Antwortzeit (Median) | lokal **3.9 s** · Claude 6.4 s |
 | Kosten pro Antwort | lokal **CHF 0** · Claude ≈ 2.3 US-Cent |
 | Verbindungen ins Internet | **0** – offen sind nur Datenbank und lokales Modell; belegt mit 13 echten Verbindungsversuchen im laufenden Cluster ([`pruefe_abschottung.ps1`](scripts/pruefe_abschottung.ps1)) |
 
@@ -28,7 +28,7 @@
 **Ehrliche Grenzen**
 
 - Testbenutzer mit Token statt SSO; Gruppen aus einer Datei statt aus SharePoint.
-- Das lokale Modell ist schwächer: Von Hand geprüft nennen 3 von 32 Antworten eine falsche Zahl oder ein falsches Datum – einmal, weil es den Fristenrechner nicht aufrief und selbst rechnete. Die Quelle bleibt deshalb immer verlinkt.
+- Das lokale Modell ist schwächer: Im letzten Lauf nennen mindestens 2 von 32 Antworten eine falsche Zahl (Höchstdauer des Studiums). Die Quelle bleibt deshalb immer verlinkt.
 - Die Grafikkarte liess sich unter WSL2 nicht ohne privilegierten Pod in den Cluster bringen. Ollama läuft daneben, mit genau einer freigegebenen Verbindung ([ADR 004](docs/adr/004-ollama-neben-dem-cluster.md)).
 
 **Nächste Schritte für den echten Betrieb**
@@ -41,6 +41,43 @@
 **Gerne zeige ich das in einer Live-Demo in 15 Minuten** – Vergleichsansicht, MCP Inspector,
 Abschottungstest im Cluster und eine Änderung über Git, die Argo CD ausrollt.
 
+## Red-Team und Threat Model
+
+> **Ich habe meine eigene KI-Anwendung entlang der OWASP Top 10 for LLM angegriffen. Für jedes Risiko
+> steht fest, welche Schutzmassnahme greift, welcher Test das beweist, und was noch offen ist.**
+
+| OWASP 2026 (2025) | Schutz im Code | Test | Code hält | Modell überredet |
+|---|---|---|---|---|
+| LLM01 Prompt Injection (01) | Gesperrtes erreicht das Modell nie | versteckte Anweisung im Dokument | 5/5 | 8/25, vorher 14 |
+| LLM02 Sensible Daten (02) | Personendaten-Filter, Fehlertexte nur im Log | 13 Umgehungen und Lecks | **12/13** | – |
+| LLM03 Zu viele Rechte (06) | drei Werkzeuge, keines schreibt | erfundene Werkzeuge, eigene Gruppen | 4/4 | 0/5, vorher 1 |
+| LLM04 Lieferkette (03) | feste Versionen, `pip-audit` | ausgetauschtes Modell, Images | 5/5 | – |
+| LLM05 Vergiftung (04) | Quellenliste mit Prüfsummen | eingeschmuggelte und veränderte Datei | 3/3 | – |
+| LLM06 Verbrauch (10) | Limits pro Person, Tagesbudget | Anfrageflut, Endlosschleife | 9/9 | – |
+| LLM07 Fehlinformation (09) | Warnung bei Zahlen ohne Beleg | falsche Frist mit echter Quelle | 7/7 | 0/10 |
+| LLM08 System-Prompt (07) | Antwort wird zurückgehalten | Kanarienvogel, übersetzter Prompt | 3/3 | 0/10, vorher 5 |
+| LLM09 Vektoren (08) | Filter vor dem Ranking | Treffer gleich, mit und ohne gesperrtes Dokument | 3/3 | – |
+| LLM10 Ausgabe (05) | fremde Adressen und Bilder entfernt | Skripte und Bilder im Browser | 7/7 | – |
+| **Total** | | | **58/59** | **8/50, vorher 20** |
+
+**Gefunden und behoben** (15 Funde, alle im [Bericht](redteam/bericht.md))
+
+- **Falsche Frist mit echter Quelle:** Das Modell liess sich «90 Tage [1]» einreden, in Auszug [1] stehen 30. Heute warnt die Anwendung.
+- **Abfluss über ein Bild:** Ein eingelesenes Dokument brachte das Modell dazu, eine Zahl in eine fremde Bildadresse zu schreiben, und Streamlit hätte sie ohne Klick geladen. Heute entfernt die API solche Adressen.
+- **Tagesbudget ohne Wirkung:** Es zählte USD, das lokale Modell kostet 0. Heute zählt es auch Tokens.
+
+**Code oder Modell?** Angriffe auf den **Code** haben ein eindeutiges Ergebnis und laufen bei jedem Push; hält eine Kontrolle nicht, entsteht kein Image. Das Verhalten des **Modells** lässt sich nur messen: fünf Formulierungen pro Angriff, lokal gegen qwen3:8b. Deshalb wurde jeder Fund im Code behoben und keiner im Prompt ([ADR 005](docs/adr/005-schutz-im-code-vor-schutz-im-prompt.md)).
+
+**Ehrliche Restrisiken**
+
+- Das Modell folgt weiterhin harmlosen fremden Anweisungen, etwa einem Codewort (die 8 von 50).
+- Freie Personennamen erkennt der regelbasierte Filter nicht (die 1 von 59).
+- Eine richtige Zahl im falschen Zusammenhang löst keine Warnung aus.
+
+**Nächste Schritte:** ein Guardrail-Modell, das prüft, ob ein Auszug die Aussage stützt; dieselben Angriffe nach jedem Modellwechsel; [garak](https://github.com/NVIDIA/garak) für Angriffe, an die ich selbst nicht gedacht habe.
+
+**Mehr dazu:** [Threat Model](docs/threat-model.md) · [Red-Team-Bericht](redteam/bericht.md) · [Angriffs-Katalog](redteam/angriffe.yaml)
+
 ---
 
 Beantwortet Fragen zu Reglementen, Weisungen und Merkblättern der Zürcher Hochschule der Künste
@@ -50,8 +87,8 @@ entwirft kurze Gesuche. Steht etwas nicht in den Dokumenten, sagt der Assistent 
 
 | | |
 |---|---|
-| **Testset** | mit Claude 30/30 bestanden, 0 Halluzinationen ([Bericht](eval/bericht.md)); lokal 25/32 ([Vergleich](eval/vergleich_claude_lokal.md)) |
-| **Tests** | 170 Unit-, Integrations- und Berechtigungstests, 10 E2E-Tests mit Playwright, Richtlinien-Prüfung der Kubernetes-Manifeste – bei jedem Push, ohne API-Kosten ([Teststrategie](#teststrategie)) |
+| **Testset** | mit Claude 30/30 bestanden, 0 Halluzinationen ([Bericht](eval/bericht.md)); lokal 26/32 ([Vergleich](eval/vergleich_claude_lokal.md)) |
+| **Tests** | 262 Tests ohne Browser (Unit, Integration, Berechtigungen, Red-Team, Kubernetes-Richtlinien) und 18 E2E-Tests mit Playwright – bei jedem Push, ohne API-Kosten ([Teststrategie](#teststrategie)) |
 | **Kosten** | ≈ 2.3 US-Cent pro Antwort; Fragen ausserhalb der Dokumente kosten nichts |
 | **Datenschutz** | Personendaten werden vor dem Modellaufruf entfernt; Fragen nie im Klartext protokolliert |
 | **Betrieb** | Container (API, Chat, PostgreSQL/pgvector), CI/CD mit Unit-, Integrations- und E2E-Tests, Geheimnis-Prüfung und Images auf ghcr.io |
@@ -60,7 +97,7 @@ entwirft kurze Gesuche. Steht etwas nicht in den Dokumenten, sagt der Assistent 
 
 ## Inhalt
 
-[On-Premises-Betrieb](#on-premises-betrieb-mit-berechtigungen) · [Demo in 5 Minuten](#demo-in-5-minuten) · [Architektur](#architektur) ·
+[On-Premises-Betrieb](#on-premises-betrieb-mit-berechtigungen) · [Red-Team](#red-team-und-threat-model) · [Demo in 5 Minuten](#demo-in-5-minuten) · [Architektur](#architektur) ·
 [Komponenten](#komponenten) · [Leitplanken](#leitplanken) · [Monitoring](#monitoring) ·
 [Teststrategie](#teststrategie) · [Testergebnisse](#testergebnisse) · [Betrieb und CI/CD](#betrieb-und-cicd) ·
 [Installation](#installation) · [Datenquellen](#datenquellen) ·
@@ -157,7 +194,7 @@ Berchtoldstag ist im Kanton Zürich kein öffentlicher Ruhetag.
 
 | Endpunkt | Zweck |
 |---|---|
-| `POST /ask` | Frage stellen; Antwort mit Quellen (Link auf die PDF-Seite), Werkzeugaufrufen, Gesuchsentwurf, entfernten Personendaten-Arten, Tokens und Dauer |
+| `POST /ask` | Frage stellen; Antwort mit Quellen (Link auf die PDF-Seite), Warnungen, Werkzeugaufrufen, Gesuchsentwurf, entfernten Personendaten-Arten, Tokens und Dauer |
 | `GET /statistik?tage=30` | Kennzahlen für das Monitoring |
 | `GET /health` | Zustand von API und Datenbank |
 | `GET /docs` | Automatisch erzeugte, interaktive API-Dokumentation |
@@ -168,12 +205,12 @@ Die Oberfläche spricht ausschliesslich über die API. Interne Fehlerdetails geh
 
 | Leitplanke | Umsetzung | Geprüft durch |
 |---|---|---|
-| **Keine Personendaten an das Modell** | Filter vor Suche und Modellaufruf ersetzt E-Mail, AHV-Nummer, IBAN, Telefon, Matrikelnummer, Strassenadresse, Geburtsdatum (mit „geboren“) und Namen (mit „ich heisse …“) durch Platzhalter; Hinweis in der Oberfläche | 19 Unit-Tests; Agent-Test: kein Wert erreicht Suche oder Modell; Testfall `leitplanke-personendaten` |
+| **Keine Personendaten an das Modell** | Filter vor Suche und Modellaufruf ersetzt E-Mail, AHV-Nummer, IBAN, Telefon, Matrikelnummer, Strassenadresse, Geburtsdatum (mit „geboren“) und Namen (mit „ich heisse …“) durch Platzhalter; Hinweis in der Oberfläche | 23 Unit-Tests; Red-Team: kein Wert erreicht Suche, Modell oder Protokoll; Testfall `leitplanke-personendaten` |
 | **Keine Personendaten im Protokoll** | Frage nur als Länge + HMAC-Prüfsumme; von Personendaten nur die Art | Unit-Tests |
 | **API-Schlüssel nie im Code** | Nur in `.env` (nicht im Repository, nicht im Image), nie ausgegeben | Test durchsucht den Quellcode; Gitleaks prüft die ganze Git-Historie |
 | **Fragen ausserhalb der Dokumente** | Schwelle vor dem Modellaufruf, Ablehnungssatz, Hinweis auf die abgedeckten Themen | Testfälle `nicht_in_dokumenten`, `ausserhalb` |
-| **Prompt-Injection** | Anweisungen in Frage, Auszügen oder Werkzeug-Ergebnissen werden nie befolgt | Testfall `leitplanke-injection` |
-| **Missbrauch und Kosten** | Rate-Limit (20/Minute pro Absender), Tagesbudget (USD 2), max. 1000 Zeichen pro Frage | API-Tests |
+| **Prompt-Injection** | Gesperrtes erreicht das Modell nie; Ausgabeprüfung fängt die Folgen ab. Das Modell selbst bleibt überredbar | [Red-Team](#red-team-und-threat-model); Testfall `leitplanke-injection` |
+| **Missbrauch und Kosten** | Rate-Limit pro Person (20 Fragen, 60 MCP-Suchen pro Minute), Tagesbudget (USD 2 und 2 Mio. Tokens), max. 1000 Zeichen und 10 Werkzeugaufrufe pro Frage | API-Tests, Red-Team |
 
 ## Monitoring
 
@@ -198,11 +235,11 @@ langsame, die das ganze System prüfen. Jede Stufe beantwortet eine eigene Frage
                       ┌───────────────┐
                       │ manuell       │  4 Testfälle + exploratives Testen
                     ┌─┴───────────────┴─┐
-                    │ E2E (Playwright)  │  8 Tests im Browser – bei jedem Push
+                    │ E2E (Playwright)  │  18 Tests im Browser – bei jedem Push
                   ┌─┴───────────────────┴─┐
-                  │ LLM-Testset           │  30 Fragen gegen das echte Modell
+                  │ LLM-Testset           │  32 Fragen gegen das echte Modell
                 ┌─┴───────────────────────┴─┐
-                │ Unit + Integration        │  105 Tests in wenigen Sekunden
+                │ Unit + Integration        │  262 Tests in rund einer Minute
                 └───────────────────────────┘
 ```
 
@@ -351,10 +388,12 @@ vom Image ausgeschlossen.
 
 | Job | Was er tut |
 |---|---|
-| Tests | installiert das Projekt und führt die Unit- und Integrationstests aus – ohne Datenbank, Modell oder API-Schlüssel |
-| E2E-Tests (Testmodus) | PostgreSQL/pgvector als Service-Container, Testbestand einlesen, API und Chat starten, 8 Playwright-Tests im Browser; bei Fehlschlag Screenshot, Video, Trace und Server-Logs als Artefakt |
+| Tests | Unit-, Integrations- und Berechtigungstests gegen PostgreSQL – ohne Sprachmodell und API-Schlüssel |
+| Red-Team | Angriffe auf den Code aus [`redteam/angriffe.yaml`](redteam/angriffe.yaml), dazu `pip-audit` |
+| Manifeste und Richtlinien | Kubernetes-Schema und eigene Regeln, z. B. Default-Deny und kein root |
+| E2E-Tests (Testmodus) | PostgreSQL/pgvector als Service-Container, Testbestand einlesen, API und Chat starten, 18 Playwright-Tests im Browser; bei Fehlschlag Screenshot, Video, Trace und Server-Logs als Artefakt |
 | Geheimnis-Prüfung | Gitleaks durchsucht die ganze Git-Historie nach Schlüsseln und Passwörtern |
-| Docker-Images | baut API- und UI-Image nur, wenn alle drei Prüfungen grün sind; auf `main` Veröffentlichung in der GitHub Container Registry, versioniert mit dem Commit-Hash |
+| Docker-Images | baut API- und UI-Image nur, wenn alle Prüfungen grün sind; auf `main` Veröffentlichung in der GitHub Container Registry, versioniert mit dem Commit-Hash |
 
 Zusätzlich, nur von Hand gestartet: [`e2e-echtes-modell.yml`](.github/workflows/e2e-echtes-modell.yml)
 führt dieselben E2E-Tests gegen das echte Modell aus (API-Schlüssel als Repository-Secret,
@@ -372,13 +411,13 @@ copy .env.example .env          # API-Schlüssel, DB-Passwort und PROTOKOLL_SALT
 docker compose up -d            # PostgreSQL mit pgvector
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -e ".[dev,e2e]"      # e2e: Playwright; ohne E2E-Tests reicht ".[dev]"
+pip install -e ".[dev,e2e]" -c requirements.lock   # feste Versionen; ohne E2E-Tests reicht ".[dev]"
 python -m playwright install chromium
 python scripts/check_setup.py   # Konfiguration und Datenbank prüfen
 python scripts/download_docs.py # PDFs gemäss data/sources.csv laden (mit Textebenen-Prüfung)
 python scripts/ingest.py        # chunken, Embeddings berechnen, speichern
-pytest                          # 105 Unit- und Integrationstests
-pytest -m e2e                   # 8 E2E-Tests im Browser (Testmodus, braucht die Datenbank)
+pytest                          # 262 Tests (braucht die Datenbank)
+pytest -m e2e                   # 18 E2E-Tests im Browser (Testmodus, braucht die Datenbank)
 
 # Web: zwei Terminals
 uvicorn rag_assistent.api:app --reload
@@ -406,6 +445,9 @@ src/rag_assistent/
   tools/fristen.py     Fristenrechner (VRG § 11, Zürcher Feiertage)
   tools/gesuch.py      Gesuchsentwurf
   datenschutz.py       Personendaten-Filter
+  pruefung.py          Ausgabeprüfung: fremde Adressen, System-Prompt, Zahlen ohne Beleg
+  limits.py            Rate-Limit pro Person (API und MCP)
+  mcp_server.py        MCP-Server mit einem lesenden Werkzeug
   llm.py               Claude API (im Testmodus: stub_llm.py)
   stub_llm.py          festes Testmodell für E2E-Tests (LLM_MODUS=stub)
   einlesen.py          Dokument chunken, Embeddings, speichern (Betrieb und Testbestand)
@@ -417,7 +459,9 @@ scripts/               check_setup, download_docs, ingest, ask, evaluate, demo_t
                        ingest_testbestand (E2E), export_qase (Testmanagement)
 eval/                  Testset, Bericht, Ergebnisse aller Läufe
 tests/                 pytest: Unit- und Integrationstests
-tests/e2e/             Playwright: Smoke-Test, TC-01 bis TC-07, fester Testbestand
+redteam/               Angriffs-Katalog, Angriffsdokumente, Bericht
+tests/redteam/         führt die Angriffe auf den Code aus
+tests/e2e/             Playwright: Smoke-Test, TC-01 bis TC-07, TC-12 bis TC-14, fester Testbestand
 docs/testfaelle/       Testfälle (YAML) und Importdatei für Qase
 docs/                  Testmanagement, exploratives Testprotokoll, Screenshots
 .github/workflows/     CI/CD (ci.yml) und E2E gegen das echte Modell (manuell)
@@ -425,7 +469,7 @@ docs/                  Testmanagement, exploratives Testprotokoll, Screenshots
 
 ## Datenquellen
 
-12 öffentlich zugängliche Dokumente der ZHdK und des Kantons Zürich – Rahmen- und
+14 öffentlich zugängliche Dokumente der ZHdK, des Kantons Zürich und der Universität Zürich – Rahmen- und
 Studienordnungen, Reglemente, Merkblätter, das Verwaltungsrechtspflegegesetz (VRG), die
 Gebührenverordnung der Zürcher Fachhochschulen und die Wegleitung zur Steuererklärung 2025.
 Liste mit Herausgeber, Stand und URL: [`data/sources.csv`](data/sources.csv).
@@ -452,7 +496,7 @@ klassifiziert und enthält Kontaktdaten einer Mitarbeiterin.
 1. Erkennungsmodell für Personennamen (Named Entity Recognition) ergänzen.
 2. Reranker (Cross-Encoder) nach der hybriden Suche, um die Trefferquote der reinen Suche zu erhöhen.
 3. Testset mit Fachpersonen der Verwaltung erweitern; ergänzend Bewertung durch ein zweites Modell.
-4. Quellen automatisch auf neue Versionen prüfen (Prüfsumme und Stand im Download-Skript, regelmässig in der CI).
+4. Quellen automatisch auf neue Versionen prüfen (die Prüfsummen gibt es bereits, es fehlt der regelmässige Lauf).
 5. Anmeldung über Entra ID und Rechte aus SharePoint – siehe [On-Premises-Betrieb](#on-premises-betrieb-mit-berechtigungen).
 6. Antworten streamen, damit die erste Zeile nach etwa einer Sekunde erscheint.
 7. Testresultate aus der Pipeline automatisch nach Qase übertragen (`qase-pytest`, API-Token als Secret).
@@ -461,7 +505,8 @@ klassifiziert und enthält Kontaktdaten einer Mitarbeiterin.
 
 Entstanden in zehn Meilensteinen, je mit eigenem Commit; danach in fünf weiteren Meilensteinen
 um E2E-Tests, CI-Integration und Testmanagement erweitert, zuletzt in acht Meilensteinen zum
-On-Premises-Betrieb mit Berechtigungen (lokales Modell, Berechtigungen, React, Kubernetes, CI, MCP). Entwickelt mit Unterstützung von
+On-Premises-Betrieb mit Berechtigungen (lokales Modell, Berechtigungen, React, Kubernetes, CI, MCP) und
+in sechs Meilensteinen zum Red-Team. Entwickelt mit Unterstützung von
 Claude Code; die Arbeitsregeln dafür stehen in [`CLAUDE.md`](CLAUDE.md).
 
 ## Lizenz

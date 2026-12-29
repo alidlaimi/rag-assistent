@@ -115,6 +115,9 @@ with rechts:
 
 # --- Tabelle ---
 st.subheader("Letzte Anfragen")
+if not daten["letzte"]:
+    st.write("Einzelne Anfragen sieht nur die Betriebsgruppe (Informatik).")
+    st.stop()
 letzte = pd.DataFrame(daten["letzte"])
 letzte["werkzeuge"] = letzte["werkzeuge"].apply(lambda w: ", ".join(w) or "–")
 st.dataframe(

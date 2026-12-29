@@ -26,7 +26,7 @@ services:
   # Modell einmalig laden: docker compose exec ollama ollama pull qwen3:8b
   ollama:
     profiles: ["lokal"]
-    image: ollama/ollama:latest   # Version wird in M4 festgeschrieben, sobald sie erprobt ist
+    image: ollama/ollama:0.40.25  # feste, erprobte Version; nach einem Wechsel scripts/redteam_lokal.py
     container_name: rag-ollama
     ports:
       - "127.0.0.1:11434:11434"    # nur vom eigenen Rechner erreichbar, nicht aus dem Netz

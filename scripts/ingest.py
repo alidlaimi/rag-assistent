@@ -21,6 +21,7 @@ def main() -> int:
     init_schema()
     start = time.perf_counter()
     total_chunks = 0
+    abweichungen = 0
 
     sources = load_sources()
     with get_connection() as conn:
@@ -37,6 +38,12 @@ def main() -> int:
         for src in sources:
             if not src.pfad.exists():
                 print(f"FEHLT   {src.id}: zuerst scripts/download_docs.py ausführen")
+                continue
+
+            if not src.ist_unveraendert():
+                # Nicht einlesen: Die bisherige, geprüfte Fassung bleibt in der Datenbank
+                print(f"ABWEICHUNG {src.id}: Datei entspricht nicht der Prüfsumme in sources.csv")
+                abweichungen += 1
                 continue
 
             pages = read_document(src.pfad)
@@ -65,7 +72,9 @@ def main() -> int:
 
     dauer = time.perf_counter() - start
     print(f"\nIn der Datenbank: {docs} Dokumente, {chunks_db} Chunks ({dauer:.0f} s)")
-    return 0
+    if abweichungen:
+        print(f"{abweichungen} Datei(en) nicht eingelesen – Inhalt prüfen, dann Prüfsumme anpassen.")
+    return 1 if abweichungen else 0
 
 
 if __name__ == "__main__":

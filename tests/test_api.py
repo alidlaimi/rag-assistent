@@ -96,7 +96,7 @@ def test_rate_limit(monkeypatch):
 
 
 def test_tagesbudget_stoppt_vor_modellaufruf(monkeypatch):
-    monkeypatch.setattr(api.protokoll, "kosten_heute", lambda: 5.0)
+    monkeypatch.setattr(api.protokoll, "verbrauch_heute", lambda: (5.0, 0))
     monkeypatch.setattr(
         api.agent, "run", lambda f: (_ for _ in ()).throw(AssertionError)
     )

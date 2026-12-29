@@ -106,5 +106,5 @@ def test_protokoll_speichert_nur_arten_der_personendaten():
     assert e["personendaten"] == ["E-MAIL", "NAME"]
 
 
-def test_kosten_heute_ohne_datenbank_ist_null():
-    assert protokoll.kosten_heute() == 0.0  # conftest sperrt die Datenbank
+def test_verbrauch_heute_ohne_datenbank_ist_null():
+    assert protokoll.verbrauch_heute() == (0.0, 0)  # conftest sperrt die Datenbank

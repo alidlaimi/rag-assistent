@@ -8,6 +8,7 @@ Die Quellenliste macht nachvollziehbar, woher jedes Dokument stammt, und jeder k
 den Bestand mit einem Befehl reproduzieren.
 """
 
+import hashlib
 import sys
 import urllib.request
 
@@ -47,6 +48,14 @@ def main() -> int:
                 continue
             if not data.startswith(b"%PDF"):
                 print(f"FEHLER  {src.id}: Antwort ist kein PDF (URL prüfen)")
+                fehler += 1
+                continue
+            if not src.ist_unveraendert(data):
+                # Neue Fassung oder Manipulation: Ein Mensch schaut hin, bevor sie gilt
+                print(
+                    f"GEÄNDERT {src.id}: nicht gespeichert. Inhalt prüfen ({src.url}), dann in "
+                    f"sources.csv eintragen: {hashlib.sha256(data).hexdigest()}"
+                )
                 fehler += 1
                 continue
             src.pfad.write_bytes(data)

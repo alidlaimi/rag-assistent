@@ -50,7 +50,7 @@ On-Premises-Ausbau (entwickelt im Branch `onprem`, seit M7 in `main`):
 ## Umgebung
 - Windows, PowerShell, VS Code.
 - Virtuelle Umgebung: `.venv`, angelegt mit uv (aktivieren mit `.\.venv\Scripts\Activate.ps1`).
-  Pakete installieren mit `uv pip install -e .` – in der Umgebung gibt es kein `pip`.
+  Pakete installieren mit `uv pip install -e ".[dev,e2e]" -c requirements.lock` (feste Versionen) – in der Umgebung gibt es kein `pip`.
 - Datenbank: `docker compose up -d`; ganze Anwendung: `docker compose --profile app up -d --build`; Prüfung: `python scripts/check_setup.py`.
 - Dokumente laden: `python scripts/download_docs.py`; einlesen: `python scripts/ingest.py`.
 - API: `uvicorn rag_assistent.api:app --reload`; Chat: `streamlit run ui/Chat.py`.
@@ -84,11 +84,18 @@ On-Premises-Ausbau (entwickelt im Branch `onprem`, seit M7 in `main`):
     `kubectl -n rag port-forward svc/mcp 8001:8001`; ausprobieren mit `npx @modelcontextprotocol/inspector`
     (Streamable HTTP, http://localhost:8001/mcp, Header `Authorization: Bearer <TOKEN_...>`)
   - MCP-Berechtigungstests (M6, Datenbank muss laufen): `pytest tests/test_mcp_berechtigungen.py`
+  - Red-Team, Kontrollen im Code (Datenbank muss laufen): `pytest tests/redteam -rx` (-rx zeigt offene Funde);
+    im Browser: `pytest -m e2e tests/e2e/test_redteam_ausgabe.py -rx`
+  - Red-Team gegen das lokale Modell: `python scripts/redteam_lokal.py` (Katalog: `redteam/angriffe.yaml`)
+  - Red-Team-Bericht aus echten Läufen erzeugen: `python scripts/redteam_bericht.py` -> `redteam/bericht.md`
+    (Text von Hand nur in `redteam/anmerkungen.md`)
+  - Bekannte Lücken in Paketen: `uvx pip-audit --path .venv\Lib\site-packages --ignore-vuln CVE-2026-137940`
   - Für Messungen mit dem lokalen Modell: Laptop am Netz, Energiemodus «Beste Leistung».
 
 ## Projektstruktur
 - `src/rag_assistent/` – Anwendungscode (Konfiguration nur über `config.py`)
 - `scripts/` – Hilfsskripte
-- `tests/` – pytest-Tests
+- `tests/` – pytest-Tests; `requirements.lock` – feste Paketversionen für CI, Images und Laptop
+- `redteam/` – Angriffs-Katalog, Angriffsdokumente, Ergebnisse (nicht im Image der Anwendung)
 - `db/init.sql` – Datenbank-Initialisierung
 - `data/raw/` – PDF-Dokumente (nicht im Repository)

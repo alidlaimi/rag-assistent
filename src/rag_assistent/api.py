@@ -6,16 +6,24 @@ Doku:   http://localhost:8000/docs  (automatisch erzeugt, im Browser ausprobierb
 
 import logging
 import time
-from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from rag_assistent import agent, protokoll, rag, stub_llm
+from rag_assistent import agent, ollama_llm, protokoll, rag, stub_llm
 from rag_assistent.benutzer import Benutzer, anmelden
-from rag_assistent.config import RATE_LIMIT_PRO_MINUTE, TAGESBUDGET_USD, testmodus
+from rag_assistent.config import (
+    MAX_FRAGE_ZEICHEN,
+    MONITORING_GRUPPE,
+    RATE_LIMIT_PRO_MINUTE,
+    TAGESBUDGET_TOKENS,
+    TAGESBUDGET_USD,
+    llm_anbieter,
+    testmodus,
+)
 from rag_assistent.db import get_connection
+from rag_assistent.limits import RateLimit
 from rag_assistent.rag import Answer
 
 log = logging.getLogger("rag_assistent.api")
@@ -28,6 +36,8 @@ async def lifespan(app: FastAPI):
 
     _model()
     log.info("Embedding-Modell geladen")
+    if llm_anbieter() == "lokal" and (abweichung := ollama_llm.modell_abweichung()):
+        log.warning(abweichung)  # nur melden: Ollama darf auch später starten
     yield
 
 
@@ -48,7 +58,7 @@ class FrageIn(BaseModel):
 
     frage: str = Field(
         min_length=3,
-        max_length=1000,
+        max_length=MAX_FRAGE_ZEICHEN,
         examples=[
             "Ich habe den Entscheid am 4. März 2026 erhalten. "
             "Bis wann kann ich Rekurs einlegen?"
@@ -84,6 +94,7 @@ class AntwortOut(BaseModel):
     werkzeuge: list[WerkzeugOut]
     entwurf: str | None
     ungueltige_zitate: list[int]
+    warnungen: list[str]  # Hinweise der Ausgabeprüfung, von der Oberfläche anzuzeigen
     personendaten: list[str]  # Arten der vor dem Modellaufruf entfernten Personendaten
     modell: str
     input_tokens: int
@@ -118,6 +129,7 @@ def to_out(a: Answer) -> AntwortOut:
         ],
         entwurf=a.entwurf,
         ungueltige_zitate=a.ungueltige_zitate,
+        warnungen=a.warnungen,
         personendaten=a.personendaten,
         modell=a.modell,
         input_tokens=a.input_tokens,
@@ -146,26 +158,20 @@ def health() -> dict:
     }
 
 
-# Einfaches Rate-Limit im Speicher: Zeitpunkte der letzten Anfragen pro Absender.
-# Gilt pro API-Prozess; bei mehreren Instanzen bräuchte es einen gemeinsamen Speicher (z.B. Redis).
-_anfragen_pro_absender: dict[str, deque] = defaultdict(deque)
+_rate_limit = RateLimit()
 
 
-def pruefe_rate_limit(absender: str) -> None:
-    jetzt = time.monotonic()
-    zeiten = _anfragen_pro_absender[absender]
-    while zeiten and jetzt - zeiten[0] > 60:
-        zeiten.popleft()
-    if len(zeiten) >= RATE_LIMIT_PRO_MINUTE:
+def pruefe_rate_limit(kennung: str) -> None:
+    if not _rate_limit.erlaubt(kennung, RATE_LIMIT_PRO_MINUTE):
         raise HTTPException(
             status_code=429,
             detail="Zu viele Anfragen. Bitte in einer Minute erneut versuchen.",
         )
-    zeiten.append(jetzt)
 
 
 def pruefe_tagesbudget() -> None:
-    if protokoll.kosten_heute() >= TAGESBUDGET_USD:
+    kosten, tokens = protokoll.verbrauch_heute()
+    if kosten >= TAGESBUDGET_USD or tokens >= TAGESBUDGET_TOKENS:
         raise HTTPException(
             status_code=503,
             detail="Das Tagesbudget für Modellaufrufe ist "
@@ -201,15 +207,13 @@ def ich(benutzer: Benutzer = Depends(aktueller_benutzer)) -> dict:
 
 
 @app.post("/ask", response_model=AntwortOut)
-def ask(
-    req: FrageIn, request: Request, benutzer: Benutzer = Depends(aktueller_benutzer)
-) -> AntwortOut:
+def ask(req: FrageIn, benutzer: Benutzer = Depends(aktueller_benutzer)) -> AntwortOut:
     """Stellt eine Frage an den Assistenten. Jede Anfrage wird protokolliert (ohne Fragetext).
 
-    Leitplanken: Anmeldung, Rate-Limit pro Absender, Tagesbudget, Personendaten-Filter.
+    Leitplanken: Anmeldung, Rate-Limit pro Person, Tagesbudget, Personendaten-Filter.
     Gesucht wird nur in Dokumenten, die die angemeldete Person sehen darf.
     """
-    pruefe_rate_limit(request.client.host if request.client else "unbekannt")
+    pruefe_rate_limit(benutzer.kennung)
     pruefe_tagesbudget()
     modus = "agent" if req.agent else "rag"
     start = time.perf_counter()
@@ -260,6 +264,10 @@ def statistik(
 
     Auch hier gelten die Berechtigungen: Die Liste der meistzitierten Dokumente zeigt nur
     Dokumente, die die angemeldete Person sehen darf – sonst verriete das Monitoring,
-    dass es ein gesperrtes Dokument gibt.
+    dass es ein gesperrtes Dokument gibt. Einzelne Anfragen (Zeitpunkt, Status) sieht nur die
+    Betriebsgruppe: Aus ihnen liesse sich ablesen, wann andere arbeiten.
     """
-    return protokoll.statistik(tage, gruppen=list(benutzer.gruppen))
+    daten = protokoll.statistik(tage, gruppen=list(benutzer.gruppen))
+    if MONITORING_GRUPPE not in benutzer.gruppen:
+        daten["letzte"] = []
+    return daten

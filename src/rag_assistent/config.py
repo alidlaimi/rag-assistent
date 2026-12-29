@@ -17,6 +17,9 @@ load_dotenv()
 # Die Dimension muss zur Spalte vector(384) in der Datenbank passen.
 EMBEDDING_MODEL = "intfloat/multilingual-e5-small"
 EMBEDDING_DIM = 384
+# Feste Revision: Sonst käme bei jedem neuen Download, was gerade unter dem Namen liegt.
+# Auch im Dockerfile und als Schlüssel des CI-Zwischenspeichers eingetragen.
+EMBEDDING_REVISION = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
 
 # Chunking – nach einer Änderung muss scripts/ingest.py neu laufen
 # Über Umgebungsvariablen überschreibbar, damit sich Varianten ohne Codeänderung messen lassen.
@@ -38,10 +41,19 @@ MIN_SCORE = 0.84  # Mindest-Ähnlichkeit des besten Treffers; kalibriert am 3.11
 # Missbrauchs- und Kostenschutz der API
 RATE_LIMIT_PRO_MINUTE = int(
     os.getenv("RATE_LIMIT_PRO_MINUTE", "20")
-)  # Anfragen pro Absender
+)  # Anfragen pro Person
 TAGESBUDGET_USD = float(
     os.getenv("TAGESBUDGET_USD", "2.0")
 )  # danach keine Modellaufrufe
+# Das lokale Modell kostet keine USD, aber Rechenzeit: deshalb zusätzlich eine Grenze in Tokens.
+# 2 Mio. sind rund 400 Antworten mit Agent pro Tag.
+TAGESBUDGET_TOKENS = int(os.getenv("TAGESBUDGET_TOKENS", "2000000"))
+MAX_FRAGE_ZEICHEN = 1000  # gilt für die API und für Suchbegriffe über MCP
+MCP_RATE_LIMIT_PRO_MINUTE = int(
+    os.getenv("MCP_RATE_LIMIT_PRO_MINUTE", "60")
+)  # ein Agent sucht mehrmals pro Frage
+# Einzelne Anfragen im Monitoring sieht nur, wer den Betrieb verantwortet
+MONITORING_GRUPPE = os.getenv("MONITORING_GRUPPE", "informatik")
 
 # Listenpreise Anthropic in USD pro 1 Mio. Tokens (Input, Output), Stand November 2026,
 # Quelle: https://platform.claude.com/docs/en/about-claude/pricing
@@ -53,6 +65,9 @@ PREISE_USD = {
 
 
 # Lokales Sprachmodell über Ollama (LLM_ANBIETER=lokal)
+# Kennung des erprobten Modells (Spalte ID in "ollama list"). Der Name qwen3:8b kann später auf
+# andere Gewichte zeigen; dann gelten weder Testset noch Red-Team-Quoten mehr.
+OLLAMA_MODELL_ID = {"qwen3:8b": "500a1f067a9f"}
 OLLAMA_KONTEXT = 8192  # Tokens; Ollama nimmt sonst 4096 und schneidet Auszüge stillschweigend ab
 OLLAMA_TIMEOUT_S = 180  # ein Modellaufruf auf dem Laptop dauert Sekunden, nicht Minuten
 

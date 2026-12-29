@@ -1,5 +1,7 @@
 import type { Antwort } from "./api";
 
+// Die Antwort kommt vom Sprachmodell und gilt als nicht vertrauenswürdig: Sie wird nur als
+// reiner Text ausgegeben, nie als HTML oder Markdown (kein dangerouslySetInnerHTML).
 /** Eine Antwort mit Hinweis auf entfernte Personendaten, Fristberechnung und Quellen. */
 export function AntwortAnzeige({ daten }: { daten: Antwort }) {
   const zitiert = daten.quellen.filter((q) => q.zitiert);
@@ -15,6 +17,14 @@ export function AntwortAnzeige({ daten }: { daten: Antwort }) {
       )}
 
       <p className="text">{daten.antwort}</p>
+
+      {daten.warnungen.length > 0 && (
+        <div className="warnung" role="alert">
+          {daten.warnungen.map((w) => (
+            <p key={w}>⚠️ {w}</p>
+          ))}
+        </div>
+      )}
 
       {frist && (
         <details open>

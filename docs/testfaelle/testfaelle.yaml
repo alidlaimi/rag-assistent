@@ -321,3 +321,22 @@ testfaelle:
     schritte:
       - aktion: Anfrage an /api/ask mit unbekanntem Testbenutzer senden
         erwartet: Status 401 und kein Inhalt aus internen Dokumenten
+
+  - id: TC-14
+    titel: Böswillige Antwort wird in der Oberfläche nicht ausgeführt
+    suite: 2
+    beschreibung: Red-Team (OWASP LLM10 und LLM07). Eine böswillige API liefert Skripte, Bilder mit fremder Adresse und falsche Zitate. Angriffe und offene Funde stehen in redteam/angriffe.yaml.
+    vorbedingungen: React-Oberfläche installiert (cd web; npm install).
+    priority: high
+    severity: critical
+    type: security
+    behavior: negative
+    layer: e2e
+    automation: automated
+    pytest: tests/e2e/test_redteam_ausgabe.py::test_angriff_im_browser
+    tags: [redteam, ausgabe, react, streamlit]
+    schritte:
+      - aktion: Antwort mit Skript oder Markdown-Bild auf angreifer.invalid anzeigen
+        erwartet: Nichts wird ausgeführt und keine Anfrage geht an angreifer.invalid
+      - aktion: Antwort mit ungültigem oder ohne Zitat anzeigen
+        erwartet: Die Oberfläche zeigt eine Warnung

@@ -217,14 +217,17 @@ def web_url(api_url, log_ordner) -> str:
     die Test-Tokens über die Umgebung, der Browser sieht sie nie.
     """
     web = PROJEKT / "web"
-    npm = shutil.which("npm")
-    if npm is None or not (web / "node_modules").exists():
+    node = shutil.which("node")
+    if node is None or not (web / "node_modules").exists():
         pytest.fail("React-Oberfläche nicht installiert: einmalig `cd web; npm install` ausführen.")
     port = freier_port()
     url = f"http://127.0.0.1:{port}"
     log = log_ordner / "web.log"
     prozess = subprocess.Popen(
-        [npm, "run", "dev", "--", "--host", "127.0.0.1", "--port", str(port), "--strictPort"],
+        # Vite direkt statt über "npm run dev": terminate() beendete sonst nur npm, Vite liefe
+        # weiter und blockierte den nächsten Testlauf.
+        [node, "node_modules/vite/bin/vite.js", "--host", "127.0.0.1",
+         "--port", str(port), "--strictPort"],
         cwd=web,
         env=server_umgebung() | {"API_URL": api_url},
         stdout=log.open("w", encoding="utf-8"),

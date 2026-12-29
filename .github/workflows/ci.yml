@@ -46,17 +46,73 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: PyTorch (CPU-Variante, klein)
-        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+        run: pip install "$(grep '^torch==' requirements.lock)" --index-url https://download.pytorch.org/whl/cpu
       - name: Projekt installieren
-        run: pip install -e ".[dev]"
+        run: pip install -e ".[dev]" -c requirements.lock
       # Embedding-Modell (rund 470 MB) für die Berechtigungstests, nur beim ersten Lauf laden
       - name: Embedding-Modell aus dem Cache
         uses: actions/cache@v5
         with:
           path: ~/.cache/huggingface
-          key: hf-multilingual-e5-small-v1
+          key: hf-multilingual-e5-small-614241f6   # Revision aus config.py
       - name: Tests (inkl. Berechtigungen gegen die Datenbank)
-        run: pytest -q
+        run: pytest -q --ignore=tests/redteam   # eigener Job "redteam"
+
+  redteam:
+    name: Red-Team (Angriffe auf den Code)
+    # Angriffe aus redteam/angriffe.yaml, Art A: Hält die Kontrolle im Code? Ohne Sprachmodell,
+    # ohne Kosten, jedes Mal gleich. Offene Funde sind als solche markiert (xfail) und stehen
+    # am Schluss der Ausgabe; alles andere, was nicht hält, macht die Pipeline rot.
+    # Angriffe im Browser laufen im Job "e2e". Angriffe auf das Verhalten des Modells (Art B)
+    # laufen lokal: scripts/redteam_lokal.py, Ergebnis in redteam/bericht.md.
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: rag
+          POSTGRES_PASSWORD: ci-nur-fuer-tests   # Wegwerf-Datenbank, existiert nur in diesem Lauf
+          POSTGRES_DB: rag
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rag"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      PROTOKOLL_SALT: ci-test-salt   # Testwert; echte Geheimnisse gibt es in der CI nicht
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: rag
+      POSTGRES_PASSWORD: ci-nur-fuer-tests
+      POSTGRES_DB: rag
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: PyTorch (CPU-Variante, klein)
+        run: pip install "$(grep '^torch==' requirements.lock)" --index-url https://download.pytorch.org/whl/cpu
+      - name: Projekt installieren
+        run: pip install -e ".[dev]" -c requirements.lock
+      - name: Embedding-Modell aus dem Cache
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/huggingface
+          key: hf-multilingual-e5-small-614241f6   # Revision aus config.py
+      - name: Angriffe ausführen
+        run: pytest tests/redteam -v -rx
+      # OWASP LLM04 (Supply Chain): bekannte Lücken in den installierten Paketen.
+      # Läuft auch, wenn ein Angriff gelingt – beide Ergebnisse sind wichtig.
+      # Ausnahmen nur mit Begründung in redteam/anmerkungen.md:
+      #   CVE-2026-137940 (pillow): keine Korrektur verfügbar, betroffene Funktion nicht genutzt
+      - name: Bekannte Lücken in Paketen (pip-audit)
+        if: ${{ !cancelled() }}
+        run: |
+          pip install pip-audit
+          pip-audit --skip-editable --ignore-vuln CVE-2026-137940
 
   manifeste:
     name: Manifeste und Richtlinien
@@ -136,17 +192,31 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: PyTorch (CPU-Variante, klein)
-        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+        run: pip install "$(grep '^torch==' requirements.lock)" --index-url https://download.pytorch.org/whl/cpu
       - name: Projekt mit E2E-Werkzeugen installieren
-        run: pip install -e ".[dev,e2e]"
+        run: pip install -e ".[dev,e2e]" -c requirements.lock
       # Embedding-Modell (rund 470 MB) nur beim ersten Lauf von Hugging Face laden
       - name: Embedding-Modell aus dem Cache
         uses: actions/cache@v5
         with:
           path: ~/.cache/huggingface
-          key: hf-multilingual-e5-small-v1
+          key: hf-multilingual-e5-small-614241f6   # Revision aus config.py
+      # Browser nur bei neuer Playwright-Version laden. Der Download hing schon einmal 15 Minuten:
+      # deshalb nach 5 Minuten abbrechen und neu versuchen, statt auf das Zeitlimit zu warten.
+      - name: Browser aus dem Cache
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('requirements.lock') }}
       - name: Browser für Playwright
-        run: python -m playwright install --with-deps chromium
+        run: |
+          for versuch in 1 2 3; do
+            timeout 300 python -m playwright install chromium && break
+            [ "$versuch" = 3 ] && exit 1
+          done
+          # Systempakete sind auf dem GitHub-Runner meist schon da: kein Grund für einen Abbruch
+          timeout --kill-after=10 180 python -m playwright install-deps chromium \
+            || echo "::warning::Systempakete für den Browser nicht aktualisiert"
       # React-Oberfläche (web/) für den Vergleichstest; Versionen fest aus package-lock.json
       - uses: actions/setup-node@v7
         with:
@@ -179,7 +249,7 @@ jobs:
 
   images:
     name: Docker-Images
-    needs: [tests, manifeste, geheimnisse, e2e]   # Images nur, wenn alles grün ist
+    needs: [tests, redteam, manifeste, geheimnisse, e2e]   # Images nur, wenn alles grün ist
     runs-on: ubuntu-latest
     permissions:
       contents: read

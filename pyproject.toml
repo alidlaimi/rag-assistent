@@ -36,6 +36,8 @@ where = ["src"]
 [tool.pytest.ini_options]
 # deploy/tests: Richtlinien für die Kubernetes-Manifeste (M5), brauchen nur PyYAML
 testpaths = ["tests", "deploy/tests"]
+# redteam/: Angriffs-Katalog, gemeinsam genutzt von Tests und scripts/redteam_lokal.py
+pythonpath = ["redteam"]
 # E2E-Tests brauchen Browser und laufende Server: Ein normales `pytest` lässt sie aus,
 # `pytest -m e2e` führt nur sie aus (das letzte -m auf der Kommandozeile gilt).
 addopts = "-m 'not e2e'"

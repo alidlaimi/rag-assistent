@@ -43,6 +43,10 @@ Im Lauf M7 sind es wieder drei, teils andere: *ro-bachelor-hoechstdauer* (8 stat
 Das Modell rief den Fristenrechner nicht auf und rechnete selbst – «3. April» statt 7. April 2026.
 Rechnet der Code, stimmt das Datum; rechnet das kleine Modell, nicht.
 
+Im Lauf vom 29.12.2026, nach dem Red-Team, bestehen **26 von 32** (`ergebnisse/2026-12-29_2036_Agent.json`).
+*frist-ostern* stimmt jetzt, weil das Modell den Fristenrechner aufrief. Die beiden falschen
+Höchstdauern sind geblieben.
+
 Beide Berechtigungsfälle bestehen: Der Mitarbeiter bekommt den Betrag mit Quelle, die Studentin
 «keine Angaben».
 

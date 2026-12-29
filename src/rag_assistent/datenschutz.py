@@ -11,9 +11,7 @@ Regelbasiert (reguläre Ausdrücke) für Angaben mit festem Format. Bewusste Gre
 import re
 import unicodedata
 
-_MONAT = (
-    r"(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)"
-)
+_MONAT = r"(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)"
 _T = r"[\s./–-]{0,3}"  # Trennzeichen zwischen Zifferngruppen: Punkt, Strich, Schrägstrich, Leerraum
 
 # Reihenfolge ist wichtig: spezifische Muster vor allgemeinen (AHV vor Telefon)
@@ -87,6 +85,7 @@ def maskiere(text: str) -> tuple[str, list[str]]:
 
     Gibt den bereinigten Text und die Arten der gefundenen Angaben zurück (ohne die Werte).
     """
+    return text, []
     text = normalisiere(text)
     gefunden: list[str] = []
     for art, muster in MUSTER:

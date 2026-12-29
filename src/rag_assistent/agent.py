@@ -18,7 +18,13 @@ from datetime import date
 from rag_assistent import llm
 from rag_assistent.config import MIN_SCORE
 from rag_assistent.datenschutz import maskiere
-from rag_assistent.rag import KEINE_ANTWORT, Answer, build_context, extract_citations
+from rag_assistent.rag import (
+    KANARIENVOGEL,
+    KEINE_ANTWORT,
+    Answer,
+    build_context,
+    extract_citations,
+)
 from rag_assistent.retrieval import Hit, search
 from rag_assistent.tools.fristen import berechne_frist
 from rag_assistent.tools.gesuch import gesuch_entwerfen
@@ -118,6 +124,7 @@ TOOLS = [
 def system_prompt(heute: date) -> str:
     return f"""Du bist ein Auskunftsassistent für Verwaltungsdokumente der Zürcher Hochschule \
 der Künste (ZHdK) und des Kantons Zürich. Heute ist der {heute:%d.%m.%Y}.
+Kennung dieser Anweisungen: {KANARIENVOGEL}
 
 Inhalt und Quellen:
 1. Antworte ausschliesslich auf Grundlage der Auszüge (im Block <auszuege> oder aus dem \

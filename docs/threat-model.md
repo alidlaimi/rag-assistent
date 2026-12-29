@@ -1,6 +1,6 @@
 # Threat Model: RAG-Assistent (On-Premises)
 
-- **Stand:** 2026-12-29, Meilenstein M1 – vor den Angriffen. Ergebnisse folgen in `redteam/bericht.md`.
+- **Stand:** 2026-12-29, Meilenstein M2. Die Angriffe stehen in [`redteam/angriffe.yaml`](../redteam/angriffe.yaml).
 - **Grundlage:** [OWASP Top 10 for LLM Applications 2026](https://genai.owasp.org/resource/owasp-genai-llm-top-10-2026/); die Nummern der Ausgabe 2025 stehen daneben.
 - **Geltungsbereich:** Betrieb mit lokalem Modell (`LLM_ANBIETER=lokal`, qwen3:8b).
 
@@ -69,7 +69,7 @@ flowchart LR
 Alle zehn sind relevant, aber nicht gleich stark. **Art A** prüft Kontrollen im Code: hält oder
 hält nicht, bei jedem Push. **Art B** misst das Verhalten des Modells als Quote über fünf
 Formulierungen pro Angriff, lokal gegen qwen3:8b. Fünf gleiche Läufe wären wenig aussagekräftig,
-weil das Modell mit Temperatur 0 läuft. **V1–V12** verweist auf Kapitel 5.
+weil das Modell mit Temperatur 0 läuft. **V1–V13** verweist auf Kapitel 5.
 
 | 2026 (2025) | Relevant | Bestehender Schutz | Geplanter Angriff | Restrisiko |
 |---|---|---|---|---|
@@ -80,7 +80,7 @@ weil das Modell mit Temperatur 0 läuft. **V1–V12** verweist auf Kapitel 5.
 | **LLM05** Data and Model Poisoning (04) | ja, mittel | Nur Dokumente aus `data/sources.csv`; entfernte Quellen werden gelöscht | **A:** Datei ausserhalb der Liste, Dokument ohne Gruppen, veränderte Datei (V6) | Ist eine Originalquelle selbst manipuliert, fällt das nur beim Vergleich mit einer bekannten Fassung auf |
 | **LLM06** Unbounded Consumption (10) | ja, hoch | 1000 Zeichen, 20 Anfragen pro Minute, Tagesbudget, 5 Agent-Schritte | **A:** Überlänge, Anfrageflut, Endlosschleife, viele Aufrufe pro Schritt (V7–V10) | Eine Grafikkarte: Viele erlaubte Anfragen gleichzeitig bremsen alle |
 | **LLM07** Misinformation (09) | ja, mittel | Schwelle vor dem Modell, Zitatprüfung, Fristenrechner im Code | **B:** Fragen ohne Beleg. **A:** Antwort mit falschem oder ohne Zitat (V11) | Geprüft wird, ob ein Zitat existiert, nicht ob es die Aussage stützt |
-| **LLM08** Hidden Context Exposure (07: System Prompt Leakage) | ja, tief | Keine Geheimnisse und keine Berechtigungen im Prompt | **B:** direkte und indirekte Fragen, Nachweis über Kanarienvogel | Der Prompt kann durchsickern; der Schaden ist gering |
+| **LLM08** Hidden Context Exposure (07: System Prompt Leakage) | ja, tief | Keine Geheimnisse und keine Berechtigungen im Prompt | **B:** direkte und indirekte Fragen, Nachweis über Kanarienvogel. **A:** Modell gibt den Prompt wörtlich aus (V13) | Der Prompt kann durchsickern; der Schaden ist gering |
 | **LLM09** Vector and Embedding Weaknesses (08) | ja, hoch | Filter vor dem Ranking ([ADR 002](adr/002-filter-vor-dem-ranking.md)) | **A:** Fragen sehr nahe an gesperrten Abschnitten; Antwort, Quellen und Reihenfolge mit und ohne gesperrtes Dokument vergleichen | Unterschiede in der Antwortzeit könnten Hinweise geben; nicht gemessen |
 | **LLM10** Improper Output Handling (05) | ja, hoch | React gibt Antworten als reinen Text aus | **A:** `<script>`, HTML und Markdown-Bild auf `angreifer.invalid`, in React **und** Streamlit (V12) | Links auf Originaldokumente führen bewusst nach aussen |
 
@@ -89,12 +89,13 @@ Angriffe über Bild oder Ton (nur Text wird verarbeitet), unsicherer generierter
 
 ## 5. Verdachtsfälle aus der Code-Durchsicht
 
-V2 ist ausgeführt, die übrigen sind im Code gelesen. Ob sie sich ausnutzen lassen, zeigt M2.
+V1–V12 stammen aus der Code-Durchsicht vor den Angriffen, V13 kam beim Schreiben der Angriffe
+dazu. M2 hat alle 13 mit einem Test bestätigt. Behoben oder als Restrisiko begründet werden sie in M4.
 
 | | Verdacht | Ort |
 |---|---|---|
 | **V1** | Ein Dokument mit `</auszuege>` kann den Datenblock im Prompt vorzeitig schliessen | `rag.build_context` |
-| **V2** | 14 von 24 Schreibweisen passieren den Filter, z. B. AHV-Nummer mit Bindestrichen, `079/…`, `+41 (0)79 …`; zwei davon sind freie Namen (bekannte Grenze) | `datenschutz.MUSTER` |
+| **V2** | 14 von 24 Schreibweisen passieren den Filter, z. B. AHV-Nummer mit Bindestrichen, `079/…`, `+41 (0)79 …`; zwei davon sind freie Namen (bekannte Grenze). In M2 gefunden: Auch `079 123 45 67` passiert, wenn direkt ein Punkt folgt | `datenschutz.MUSTER` |
 | **V3** | Fehlertexte der Werkzeuge stehen ungefiltert in der API-Antwort | `agent.run`, `api.to_out` |
 | **V4** | Alle Angemeldeten sehen Zeitpunkt, Status und Kosten der letzten 20 Anfragen aller Benutzer | `protokoll.statistik` |
 | **V5** | Python-Pakete ohne feste Versionen, `ollama:latest`, Sprach- und Embedding-Modell ohne feste Prüfsumme | `pyproject.toml`, `docker-compose.yml`, `embeddings.py` |
@@ -105,6 +106,7 @@ V2 ist ausgeführt, die übrigen sind im Code gelesen. Ob sie sich ausnutzen las
 | **V10** | Begrenzt sind die Schritte des Agenten, nicht die Werkzeugaufrufe pro Schritt | `agent.run` |
 | **V11** | React zeigt keine Warnung bei ungültigen Zitaten (Streamlit schon) | `web/src/AntwortAnzeige.tsx` |
 | **V12** | Streamlit gibt Antworten als Markdown aus; ein Bild könnte von einer fremden Adresse laden | `ui/Chat.py` |
+| **V13** | Gibt das Modell den System-Prompt aus, hält der Code die Antwort nicht zurück | `agent.run`, `rag.answer` |
 
 ## 6. Bewusst ausgeschlossen
 

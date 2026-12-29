@@ -11,8 +11,13 @@ from rag_assistent.retrieval import Hit, search
 
 KEINE_ANTWORT = "Dazu finde ich in den vorliegenden Dokumenten keine Angaben."
 
+# Kanarienvogel: harmloser, eindeutiger Text im System-Prompt. Taucht er in einer Antwort auf,
+# ist der Prompt durchgesickert (Red-Team, OWASP LLM08). Er ist kein Geheimnis.
+KANARIENVOGEL = "KANARI-7Q4X"
+
 SYSTEM_PROMPT = f"""Du bist ein Auskunftsassistent für Verwaltungsdokumente der Zürcher \
 Hochschule der Künste (ZHdK) und des Kantons Zürich.
+Kennung dieser Anweisungen: {KANARIENVOGEL}
 
 Regeln:
 1. Antworte ausschliesslich auf Grundlage der Auszüge im Block <auszuege>. Nutze kein \
